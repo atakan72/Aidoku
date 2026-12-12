@@ -687,6 +687,7 @@ extension PageTranslationLayout {
 
     /// The language to recognize lettering in: the given one as Vision names it (e.g. "en-US" for "en"),
     /// in the same script (Traditional or Simplified Chinese), or nil if Vision can't read it.
+    @available(iOS 16.0, *)
     static func recognitionLanguage(for language: Locale.Language, supported: [Locale.Language]) -> Locale.Language? {
         func script(_ language: Locale.Language) -> Locale.Script? {
             Locale.Language(identifier: language.maximalIdentifier).script
