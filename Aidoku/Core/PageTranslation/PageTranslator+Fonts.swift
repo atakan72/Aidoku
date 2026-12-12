@@ -49,6 +49,13 @@ extension PageTranslator {
         }
     }
 
+    struct FontMatch {
+        var style: FontStyle
+        var fontSize: CGFloat
+        /// The extra weight of a bundled font measured from the original lettering, nil where it's too small to measure.
+        var measuredWeight: CGFloat?
+    }
+
     /// Registers the bundled lettering fonts for this process, once.
     nonisolated static let registerFonts: Void = {
         for name in ["ComicNeue-Bold", "ComicNeue-BoldItalic", "Bangers-Regular"] {
@@ -68,7 +75,7 @@ extension PageTranslator {
         kind: LetteringKind,
         marks: PageTranslationLayout.LetteringMarks,
         text: String
-    ) -> (style: FontStyle, fontSize: CGFloat) {
+    ) -> FontMatch {
         var style = switch kind {
             case .dialogue: FontStyle(name: "ComicNeue-Bold")
             case .shout: FontStyle(name: "Bangers-Regular")
@@ -96,7 +103,7 @@ extension PageTranslator {
             }
             return style
         }
-        let fallback = (marked(style), block.lineHeight * 1.05)
+        let fallback = FontMatch(style: marked(style), fontSize: block.lineHeight * 1.05)
         let window = erasure.window
         guard
             let line = block.lines.max(by: { $0.text.count < $1.text.count }),
@@ -189,7 +196,11 @@ extension PageTranslator {
             best.style.extraWeight = min(4, 100 * CGFloat(difference) * CGFloat(best.metrics.height) / renderSize)
         }
         // strokes of small lettering are too thin to measure their weight
-        let matched = original.height >= 16 ? best.style : marked(best.style, italic: false)
-        return (matched, renderSize * CGFloat(original.height) / CGFloat(best.metrics.height))
+        let isMeasured = original.height >= 16
+        return FontMatch(
+            style: isMeasured ? best.style : marked(best.style, italic: false),
+            fontSize: renderSize * CGFloat(original.height) / CGFloat(best.metrics.height),
+            measuredWeight: isMeasured && style.name != nil ? best.style.extraWeight : nil
+        )
     }
 }

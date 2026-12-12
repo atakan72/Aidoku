@@ -647,6 +647,19 @@ extension PageTranslationLayoutTests {
         #expect(!Layout.isSameText("WHAM", "SQUELCH"))
     }
 
+    @Test("Dialogue is drawn with the usual weight of the manga, unless it's clearly heavier or lighter")
+    func dialogueWeight() {
+        #expect(Layout.usualDialogueWeight([1, 2]) == nil)
+        let usual = Layout.usualDialogueWeight([0.8, 1.2, 1, 3.5, 0.9])
+        #expect(usual == 1)
+        // measured a bit off, clearly heavier, and too small to measure, also marked bold
+        #expect(Layout.dialogueWeight(measured: 1.6, matched: 1.6, usual: usual) == 1)
+        #expect(Layout.dialogueWeight(measured: 3.5, matched: 3.5, usual: usual) == 3.5)
+        #expect(Layout.dialogueWeight(measured: nil, matched: 0, usual: usual) == 1)
+        #expect(Layout.dialogueWeight(measured: nil, matched: 3, usual: usual) == 3)
+        #expect(Layout.dialogueWeight(measured: 2, matched: 2, usual: nil) == 2)
+    }
+
     @Test("Glossary entries are split from the translations and merged by term")
     func glossary() {
         let output = """

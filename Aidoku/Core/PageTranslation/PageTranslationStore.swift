@@ -59,6 +59,17 @@ actor PageTranslationStore {
         write(glossary, to: glossaryURL(manga: manga, language: language))
     }
 
+    /// The measured weights of a manga's dialogue lettering, the most recent last, so its bubbles are lettered alike.
+    func dialogueWeights(manga: MangaIdentifier) -> [Double] {
+        read(dialogueWeightsURL(manga: manga)) ?? []
+    }
+
+    func add(dialogueWeights weights: [Double], manga: MangaIdentifier) {
+        guard !weights.isEmpty else { return }
+        createMangaFile(manga)
+        write(Array((dialogueWeights(manga: manga) + weights).suffix(50)), to: dialogueWeightsURL(manga: manga))
+    }
+
     func batches() -> [Batch] {
         let directories = (try? FileManager.default.contentsOfDirectory(at: Self.directory, includingPropertiesForKeys: nil)) ?? []
         return directories.flatMap { directory -> [Batch] in
@@ -124,6 +135,10 @@ extension PageTranslationStore {
 
     private func glossaryURL(manga: MangaIdentifier, language: String) -> URL {
         mangaDirectory(manga).appendingPathComponent("glossary-\(Self.fileName(language)).json")
+    }
+
+    private func dialogueWeightsURL(manga: MangaIdentifier) -> URL {
+        mangaDirectory(manga).appendingPathComponent("dialogue-weights.json")
     }
 
     private func chapterURL(manga: MangaIdentifier, chapter: String) -> URL {

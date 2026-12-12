@@ -296,12 +296,19 @@ final class PageTranslator {
         }
         guard translations.count == blocks.count, texts.count == blocks.count else { return nil }
 
-        let locale = Locale(identifier: context.target.maximalIdentifier)
+        let store = PageTranslationStore.shared
+        var lettering = Lettering(locale: Locale(identifier: context.target.maximalIdentifier))
+        if let manga = context.manga {
+            lettering.dialogueWeight = PageTranslationLayout.usualDialogueWeight(await store.dialogueWeights(manga: manga))
+        }
         let rendered = await Task.detached(priority: .userInitiated) {
-            Self.render(cgImage, blocks: blocks, sourceTexts: texts, translations: translations, locale: locale)
+            Self.render(cgImage, blocks: blocks, sourceTexts: texts, translations: translations, lettering: lettering)
         }.value
         guard let rendered else { return nil }
-        let result = UIImage(cgImage: rendered, scale: image.scale, orientation: .up)
+        if let manga = context.manga {
+            await store.add(dialogueWeights: rendered.dialogueWeights, manga: manga)
+        }
+        let result = UIImage(cgImage: rendered.image, scale: image.scale, orientation: .up)
 
         // not cached if the reader shows another chapter or reading mode meanwhile
         if isComplete, context == self.context {

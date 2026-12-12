@@ -519,6 +519,22 @@ enum PageTranslationLayout {
 // MARK: - Lettering
 
 extension PageTranslationLayout {
+    /// The usual weight of a manga's dialogue lettering, as extra outline in percent of the font size: the median of
+    /// the bubbles measured so far, once there are a few. Nil until then.
+    static func usualDialogueWeight(_ weights: [Double]) -> CGFloat? {
+        guard weights.count >= 5 else { return nil }
+        return CGFloat(weights.sorted()[weights.count / 2])
+    }
+
+    /// The weight to draw a dialogue bubble with: the usual one of its manga, so bubbles measured a bit heavier or lighter
+    /// (small lettering is hard to measure) look alike, unless it was measured clearly heavier or lighter (emphasis),
+    /// or is marked bold where it was too small to measure (`matched` is the weight from the mark then).
+    static func dialogueWeight(measured: CGFloat?, matched: CGFloat, usual: CGFloat?) -> CGFloat {
+        guard let usual else { return matched }
+        guard let measured else { return max(matched, usual) }
+        return abs(measured - usual) > 1.5 ? measured : usual
+    }
+
     /// The note before the prompt when the image of the page is sent with it.
     static let cloudImageNote = """
         The image of the page is attached. Use it to fix OCR mistakes and to see who is speaking. \

@@ -23,13 +23,21 @@ extension PageTranslator {
         var glow: (color: UIColor, width: CGFloat)?
     }
 
+    /// What translations are lettered with: their language, and the usual weight of the manga's dialogue lettering.
+    struct Lettering {
+        var locale: Locale
+        var dialogueWeight: CGFloat?
+    }
+
+    /// Draws the translations over the page. Returns it with the weights measured from its dialogue lettering.
     nonisolated static func render(
         _ cgImage: CGImage,
         blocks: [PageTranslationLayout.Block],
         sourceTexts: [String],
         translations: [String],
-        locale: Locale
-    ) -> CGImage? {
+        lettering: Lettering
+    ) -> (image: CGImage, dialogueWeights: [Double])? {
+        let locale = lettering.locale
         let width = cgImage.width
         let height = cgImage.height
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
@@ -64,6 +72,7 @@ extension PageTranslator {
 
         let translationAreas = PageTranslationLayout.translationAreas(blocks: blocks, translations: translations)
         var texts: [DrawnText] = []
+        var dialogueWeights: [Double] = []
         for (index, block) in blocks.enumerated() {
             let (marks, unmarked) = PageTranslationLayout.letteringMarks(translations[index])
             var translation = unmarked.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -192,7 +201,18 @@ extension PageTranslator {
             let color = erasure.band?.stroke ?? PageTranslationLayout.textColor(inkColor: erasure.inkColor, background: background)
             let bottomColor = erasure.bottomInkColor.map { PageTranslationLayout.textColor(inkColor: $0, background: background) }
             let translatedText = block.isAllCaps ? translation.uppercased(with: locale) : translation
-            let match = matchFont(block: block, erasure: erasure, kind: kind, marks: marks, text: translatedText)
+            var match = matchFont(block: block, erasure: erasure, kind: kind, marks: marks, text: translatedText)
+            // dialogue of a manga is usually lettered alike
+            if kind == .dialogue, match.style.name != nil {
+                if let measured = match.measuredWeight {
+                    dialogueWeights.append(Double(measured))
+                }
+                match.style.extraWeight = PageTranslationLayout.dialogueWeight(
+                    measured: match.measuredWeight,
+                    matched: match.style.extraWeight,
+                    usual: lettering.dialogueWeight
+                )
+            }
             func uiColor(_ color: PageTranslationLayout.RGB) -> UIColor {
                 UIColor(red: CGFloat(color.0) / 255, green: CGFloat(color.1) / 255, blue: CGFloat(color.2) / 255, alpha: 1)
             }
@@ -239,7 +259,7 @@ extension PageTranslator {
             draw(text, in: context)
         }
         UIGraphicsPopContext()
-        return context.makeImage()
+        return context.makeImage().map { ($0, dialogueWeights) }
     }
 
     /// Draws a translation, with its outline, and shaded like the original lettering if it was.
