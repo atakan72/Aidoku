@@ -338,6 +338,7 @@
 "SHOW_TRANSLATION" = "Übersetzung anzeigen";
 "RETRANSLATE_BUBBLE" = "Sprechblase neu übersetzen";
 "EDIT_TRANSLATION" = "Übersetzung bearbeiten";
+"REPORT_TRANSLATION" = "Fehlerhafte KI-Übersetzung melden";
 "CLOUD_TRANSLATION" = "Cloud-Übersetzung";
 "CLOUD_TRANSLATION_TEXT" = "Mit einem API-Schlüssel von Claude oder OpenRouter werden die Seitenbilder und ihr Text an diesen Dienst geschickt, was deutlich bessere Übersetzungen ergibt. Die Kosten werden deinem API-Konto berechnet.";
 "TRANSLATION_API_KEY_PLACEHOLDER" = "Claude oder OpenRouter";
