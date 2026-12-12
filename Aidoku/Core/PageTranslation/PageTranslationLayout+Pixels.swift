@@ -437,6 +437,64 @@ extension PageTranslationLayout {
         return (median(core.map(\.0)), median(core.map(\.1)), median(core.map(\.2)))
     }
 
+    /// Lettering that glows: strokes surrounded by a band of another color, which lies between them and the background.
+    struct Glow {
+        var stroke: RGB
+        var color: RGB
+        /// The average width of the band in pixels.
+        var width: CGFloat
+    }
+
+    /// The glow around lettering, if its ink has a second color besides the strokes that is several pixels wide
+    /// (unlike anti-aliased edges or thin outlines) and touches the background much more than the strokes. Nil without one.
+    static func glow(_ ink: [Bool], width: Int, height: Int, background: RGB, color: (Int) -> RGB) -> Glow? {
+        let indices = ink.indices.filter { ink[$0] }
+        let colors = indices.map(color)
+        guard
+            let first = inkColor(colors, background: background),
+            let second = inkColor(colors.filter { !isSimilar($0, first) }, background: background)
+        else { return nil }
+        let firstMask = ink.indices.map { ink[$0] && isSimilar(color($0), first) }
+        let secondMask = ink.indices.map { ink[$0] && isSimilar(color($0), second) && !firstMask[$0] }
+        func count(_ mask: [Bool]) -> Int {
+            mask.reduce(0) { $1 ? $0 + 1 : $0 }
+        }
+        func touches(_ index: Int, _ mask: [Bool]) -> Bool {
+            let x = index % width
+            let y = index / width
+            return x > 0 && mask[index - 1] || x < width - 1 && mask[index + 1]
+                || y > 0 && mask[index - width] || y < height - 1 && mask[index + width]
+        }
+        let outside = ink.map { !$0 }
+        // the share of a color's pixels next to the background
+        func edgeShare(_ mask: [Bool]) -> Double {
+            let total = count(mask)
+            return total == 0 ? 0 : Double(ink.indices.filter { mask[$0] && touches($0, outside) }.count) / Double(total)
+        }
+        let firstShare = edgeShare(firstMask)
+        let secondShare = edgeShare(secondMask)
+        guard firstShare * 3 <= secondShare || secondShare * 3 <= firstShare else { return nil }
+        let firstIsStroke = firstShare < secondShare
+        let stroke = firstIsStroke ? firstMask : secondMask
+        let band = firstIsStroke ? secondMask : firstMask
+        let bandCount = count(band)
+        let strokeCount = count(stroke)
+        // a glow is a large part of the ink, and most of it isn't right next to the strokes
+        let nearStroke = dilate(stroke, width: width, height: height, radius: 1)
+        guard
+            bandCount * 5 >= indices.count,
+            strokeCount * 10 >= indices.count,
+            ink.indices.filter({ band[$0] && !nearStroke[$0] }).count * 2 >= bandCount
+        else { return nil }
+        let notStroke = stroke.map { !$0 }
+        let strokeEdge = ink.indices.filter { stroke[$0] && touches($0, notStroke) }.count
+        return Glow(
+            stroke: firstIsStroke ? first : second,
+            color: firstIsStroke ? second : first,
+            width: CGFloat(bandCount) / CGFloat(max(1, strokeEdge))
+        )
+    }
+
     /// Where lettering changes from the color of its first lines to that of its last ones, as a fraction of its lines,
     /// if each line is one of the two colors, e.g. black and the color of a few highlighted words. Nil if they're shaded gradually.
     static func colorChange(lineColors: [RGB]) -> CGFloat? {

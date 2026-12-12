@@ -19,6 +19,8 @@ extension PageTranslator {
         var bottomColor: UIColor?
         /// Where the lines of text in two colors change to `bottomColor`, as a fraction of the lines, nil if it's shaded gradually.
         var bottomColorStart: CGFloat?
+        /// A glow around the text, as wide as around the original lettering.
+        var glow: (color: UIColor, width: CGFloat)?
     }
 
     nonisolated static func render(
@@ -217,7 +219,16 @@ extension PageTranslator {
                     alpha: 1
                 ),
                 bottomColor: bottomColor.map { UIColor(red: CGFloat($0.0) / 255, green: CGFloat($0.1) / 255, blue: CGFloat($0.2) / 255, alpha: 1) },
-                bottomColorStart: erasure.bottomInkStart
+                bottomColorStart: erasure.bottomInkStart,
+                glow: erasure.glow.map { glow in
+                    let color = UIColor(
+                        red: CGFloat(glow.color.0) / 255,
+                        green: CGFloat(glow.color.1) / 255,
+                        blue: CGFloat(glow.color.2) / 255,
+                        alpha: 1
+                    )
+                    return (color, glow.width)
+                }
             ))
         }
 
@@ -242,6 +253,17 @@ extension PageTranslator {
                 let angle = Double(step) * .pi / 6
                 let rect = text.rect.offsetBy(dx: radius * cos(angle), dy: radius * sin(angle))
                 text.text.draw(with: rect, options: .usesLineFragmentOrigin, attributes: attributes, context: nil)
+            }
+        }
+        if let glow = text.glow {
+            // a blurred shadow fades out, so it's drawn twice to be as strong as the original glow near the letters
+            let shadow = NSShadow()
+            shadow.shadowColor = glow.color
+            shadow.shadowBlurRadius = 1.5 * glow.width
+            var attributes = text.attributes
+            attributes[.shadow] = shadow
+            for _ in 0..<2 {
+                text.text.draw(with: text.rect, options: .usesLineFragmentOrigin, attributes: attributes, context: nil)
             }
         }
         var colors = [text.attributes[.foregroundColor] as? UIColor, text.bottomColor].compactMap { $0?.cgColor }

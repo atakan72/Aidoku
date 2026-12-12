@@ -574,6 +574,36 @@ import Testing
 
 extension PageTranslationLayoutTests {
 
+    @Test("A glow is a wide band around the strokes, anti-aliased edges aren't")
+    func glow() throws {
+        let white: Layout.RGB = (255, 255, 255)
+        let width = 30
+        let height = 30
+        // a vertical stroke 4 px wide, with a band 4 px wide on both sides
+        func pixel(_ index: Int, band: Int, bandColor: Layout.RGB) -> Layout.RGB {
+            let x = index % width
+            let y = index / width
+            guard (5...24).contains(y) else { return white }
+            if (13...16).contains(x) {
+                return (70, 20, 80)
+            }
+            return (13 - band..<13).contains(x) || (17..<17 + band).contains(x) ? bandColor : white
+        }
+        func glow(band: Int, bandColor: Layout.RGB) -> Layout.Glow? {
+            let colors = (0..<width * height).map { pixel($0, band: band, bandColor: bandColor) }
+            let ink = colors.map { !Layout.isSimilar($0, white) }
+            return Layout.glow(ink, width: width, height: height, background: white) { colors[$0] }
+        }
+        let found = try #require(glow(band: 4, bandColor: (200, 150, 230)))
+        #expect([found.stroke.0, found.stroke.1, found.stroke.2] == [70, 20, 80])
+        #expect([found.color.0, found.color.1, found.color.2] == [200, 150, 230])
+        #expect(abs(found.width - 4) < 0.5)
+        // gray anti-aliasing 1 px wide
+        #expect(glow(band: 1, bandColor: (160, 140, 165)) == nil)
+        // one color
+        #expect(glow(band: 0, bandColor: white) == nil)
+    }
+
     @Test("A translation that includes the next blocks gets their area if they're close")
     func translationAreas() {
         let blocks = [
