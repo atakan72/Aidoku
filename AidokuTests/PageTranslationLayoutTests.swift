@@ -928,3 +928,30 @@ extension PageTranslationLayoutTests {
         #expect(colors[masked[1]] == (110, 110, 110))
     }
 }
+
+// MARK: - Replaced Words
+
+extension PageTranslationLayoutTests {
+
+    @Test("Replaced words are whole words in any case, written in the case of the replaced word")
+    func replacedWords() {
+        let words = [Layout.ReplacedWord(word: "hund", replacement: "köter")]
+        #expect(Layout.replacingWords(in: "Der Hund bellt.", with: words) == "Der Köter bellt.")
+        #expect(Layout.replacingWords(in: "DER HUND BELLT!", with: words) == "DER KÖTER BELLT!")
+        #expect(Layout.replacingWords(in: "hund?", with: words) == "köter?")
+        #expect(Layout.replacingWords(in: "Die Hundehütte, Hunde", with: words) == "Die Hundehütte, Hunde")
+
+        let added = Layout.adding(Layout.ReplacedWord(word: "Hund", replacement: "Wauwau"), to: words)
+        #expect(added == [Layout.ReplacedWord(word: "Hund", replacement: "Wauwau")])
+    }
+
+    @Test("Replaced words are in the prompt")
+    func replacedWordsPrompt() {
+        let prompt = Layout.languageModelPrompt(
+            texts: ["A dog!"],
+            context: [],
+            replacedWords: [Layout.ReplacedWord(word: "Hund", replacement: "Köter")]
+        )
+        #expect(prompt.contains("Hund => Köter\n"))
+    }
+}

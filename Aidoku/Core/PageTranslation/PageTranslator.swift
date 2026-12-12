@@ -297,11 +297,15 @@ final class PageTranslator {
 
         let store = PageTranslationStore.shared
         var lettering = Lettering(locale: Locale(identifier: context.target.maximalIdentifier))
+        var shownTranslations = translations
         if let manga = context.manga {
             lettering.dialogueWeight = PageTranslationLayout.usualDialogueWeight(await store.dialogueWeights(manga: manga))
+            // also in pages translated before a word was replaced
+            let replacedWords = await store.replacedWords(manga: manga, language: context.target.minimalIdentifier)
+            shownTranslations = translations.map { PageTranslationLayout.replacingWords(in: $0, with: replacedWords) }
         }
-        let rendered = await Task.detached(priority: .userInitiated) {
-            Self.render(cgImage, blocks: blocks, sourceTexts: texts, translations: translations, lettering: lettering)
+        let rendered = await Task.detached(priority: .userInitiated) { [shownTranslations] in
+            Self.render(cgImage, blocks: blocks, sourceTexts: texts, translations: shownTranslations, lettering: lettering)
         }.value
         guard let rendered else { return nil }
         if let manga = context.manga {
@@ -474,7 +478,11 @@ extension PageTranslator {
             return nil
         }
 
-        let prompt = PageTranslationLayout.languageModelPrompt(texts: texts, context: recentTranslations)
+        var replacedWords: [PageTranslationLayout.ReplacedWord] = []
+        if let manga = context.manga {
+            replacedWords = await PageTranslationStore.shared.replacedWords(manga: manga, language: context.target.minimalIdentifier)
+        }
+        let prompt = PageTranslationLayout.languageModelPrompt(texts: texts, context: recentTranslations, replacedWords: replacedWords)
         let instructions = PageTranslationLayout.languageModelInstructions(source: context.sourceCode, target: context.targetCode)
         let session = LanguageModelSession(model: model) {
             instructions

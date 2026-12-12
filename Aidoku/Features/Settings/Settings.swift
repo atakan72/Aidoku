@@ -733,12 +733,6 @@ extension Settings {
                             values: [""] + pageTranslationLanguageCodes,
                             titles: [NSLocalizedString("APP_LANGUAGE")] + pageTranslationLanguageTitles
                         ))
-                    ),
-                    .init(
-                        key: AppSettings.reader.translationEditing.key,
-                        title: NSLocalizedString("EDIT_TRANSLATIONS"),
-                        requires: AppSettings.reader.translatePages.key,
-                        value: .toggle(.init(subtitle: NSLocalizedString("EDIT_TRANSLATIONS_TEXT")))
                     )
                 ]
             ))

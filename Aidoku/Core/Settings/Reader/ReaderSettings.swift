@@ -17,7 +17,6 @@ struct ReaderSettings: Sendable {
             translateDownloads,
             translateAheadAsBatches,
             translateAheadOnlyOnWifi,
-            translationEditing,
             translationApiToken,
             translationQuality,
             translationMonthlyLimit,
@@ -48,8 +47,6 @@ struct ReaderSettings: Sendable {
     // the next chapter and downloads with the Claude Message Batches API, at half the price, instead of each page right away
     let translateAheadAsBatches = SettingsKey<Bool>("Reader.translateAheadAsBatches", default: true)
     let translateAheadOnlyOnWifi = SettingsKey<Bool>("Reader.translateAheadOnlyOnWifi", default: true)
-    // re-translating and editing bubbles from the page's context menu
-    let translationEditing = SettingsKey<Bool>("Reader.translationEditing", default: true)
     // an Anthropic or OpenRouter API key ("token" keeps it out of backups without sensitive settings)
     let translationApiToken = SettingsKey<String>("Reader.translationApiToken", default: "")
     let translationQuality = SettingsKey<TranslationQuality>("Reader.translationQuality", default: .fast)

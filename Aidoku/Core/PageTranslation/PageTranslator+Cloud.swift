@@ -33,14 +33,21 @@ extension PageTranslator {
         }
 
         var glossary: [String] = []
+        var replacedWords: [PageTranslationLayout.ReplacedWord] = []
         if let manga = context.manga {
             glossary = await self.glossary(manga: manga, language: context.target)
+            replacedWords = await PageTranslationStore.shared.replacedWords(manga: manga, language: context.target.minimalIdentifier)
         }
         let page = CloudTranslation.PageRequest(
             model: CloudTranslation.model(apiKey: apiKey, quality: AppSettings.reader.translationQuality.get()),
             instructions: PageTranslationLayout.languageModelInstructions(source: context.sourceCode, target: context.targetCode, extras: true),
             prompt: PageTranslationLayout.cloudImageNote
-                + PageTranslationLayout.languageModelPrompt(texts: texts, context: recentTranslations, glossary: glossary),
+                + PageTranslationLayout.languageModelPrompt(
+                    texts: texts,
+                    context: recentTranslations,
+                    glossary: glossary,
+                    replacedWords: replacedWords
+                ),
             jpegImage: await Self.jpegData(for: image)
         )
         guard let answer = await translate(page, apiKey: apiKey) else { return nil }

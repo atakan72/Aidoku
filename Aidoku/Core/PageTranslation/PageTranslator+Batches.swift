@@ -98,6 +98,7 @@ extension PageTranslator {
         let store = PageTranslationStore.shared
         let stored = await store.pages(manga: manga, chapter: chapter)
         let waiting = Set(await store.batches().filter { $0.manga == manga && $0.chapter == chapter }.flatMap(\.pages.keys))
+        let replacedWords = await store.replacedWords(manga: manga, language: target.minimalIdentifier)
         let instructions = PageTranslationLayout.languageModelInstructions(
             source: language.languageCode?.identifier ?? "en",
             target: context.targetCode,
@@ -139,7 +140,8 @@ extension PageTranslator {
                 prompt: PageTranslationLayout.cloudImageNote + PageTranslationLayout.languageModelPrompt(
                     texts: texts,
                     context: [],
-                    glossary: await self.glossary(manga: manga, language: target)
+                    glossary: await self.glossary(manga: manga, language: target),
+                    replacedWords: replacedWords
                 ),
                 jpegImage: await Self.jpegData(for: cgImage)
             )

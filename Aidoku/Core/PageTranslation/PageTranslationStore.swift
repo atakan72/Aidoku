@@ -59,6 +59,16 @@ actor PageTranslationStore {
         write(glossary, to: glossaryURL(manga: manga, language: language))
     }
 
+    /// The words replaced in all translations of a manga into a language.
+    func replacedWords(manga: MangaIdentifier, language: String) -> [PageTranslationLayout.ReplacedWord] {
+        read(replacedWordsURL(manga: manga, language: language)) ?? []
+    }
+
+    func save(replacedWords: [PageTranslationLayout.ReplacedWord], manga: MangaIdentifier, language: String) {
+        createMangaFile(manga)
+        write(replacedWords, to: replacedWordsURL(manga: manga, language: language))
+    }
+
     /// The measured weights of a manga's dialogue lettering, the most recent last, so its bubbles are lettered alike.
     func dialogueWeights(manga: MangaIdentifier) -> [Double] {
         read(dialogueWeightsURL(manga: manga)) ?? []
@@ -135,6 +145,10 @@ extension PageTranslationStore {
 
     private func glossaryURL(manga: MangaIdentifier, language: String) -> URL {
         mangaDirectory(manga).appendingPathComponent("glossary-\(Self.fileName(language)).json")
+    }
+
+    private func replacedWordsURL(manga: MangaIdentifier, language: String) -> URL {
+        mangaDirectory(manga).appendingPathComponent("replaced-words-\(Self.fileName(language)).json")
     }
 
     private func dialogueWeightsURL(manga: MangaIdentifier) -> URL {

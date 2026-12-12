@@ -352,13 +352,23 @@ enum PageTranslationLayout {
     }
 
     /// Builds the prompt for one page: earlier lines for context, then the numbered bubbles to translate.
-    static func languageModelPrompt(texts: [String], context: [(source: String, target: String)], glossary: [String] = []) -> String {
+    /// The replaced words are used in their right forms, which replacing them afterwards can't do.
+    static func languageModelPrompt(
+        texts: [String],
+        context: [(source: String, target: String)],
+        glossary: [String] = [],
+        replacedWords: [ReplacedWord] = []
+    ) -> String {
         func singleLine(_ text: String) -> String {
             text.split(whereSeparator: \.isNewline).joined(separator: " ")
         }
         var prompt = ""
         if !glossary.isEmpty {
             prompt += "Glossary of this comic:\n" + glossary.joined(separator: "\n") + "\n\n"
+        }
+        if !replacedWords.isEmpty {
+            prompt += "The reader wants these words in the translation replaced, in the right form:\n"
+                + replacedWords.map { "\($0.word) => \($0.replacement)" }.joined(separator: "\n") + "\n\n"
         }
         if !context.isEmpty {
             prompt += "Earlier lines of the same comic, for context only:\n"
@@ -493,6 +503,40 @@ enum PageTranslationLayout {
         }
         let newTerms = Set(entries.map(term))
         return Array((glossary.filter { !newTerms.contains(term($0)) } + entries).suffix(limit))
+    }
+
+    /// A word that is replaced in all translations of a manga, like autocorrect.
+    struct ReplacedWord: Equatable, Codable {
+        var word: String
+        var replacement: String
+    }
+
+    /// Adds a replaced word, replacing an entry for the same word.
+    static func adding(_ entry: ReplacedWord, to words: [ReplacedWord]) -> [ReplacedWord] {
+        words.filter { $0.word.lowercased() != entry.word.lowercased() } + [entry]
+    }
+
+    /// Replaces whole words of a translation, ignoring case, in the case of the replaced word
+    /// (all capitals or a capital first letter), as translations can be written in capitals or start a sentence.
+    static func replacingWords(in text: String, with words: [ReplacedWord]) -> String {
+        var text = text
+        for entry in words where !entry.word.isEmpty {
+            let pattern = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: entry.word) + "(?![\\p{L}\\p{N}])"
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
+            for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+                guard let range = Range(match.range, in: text) else { continue }
+                let found = text[range]
+                let replacement = if found.count > 1, found == found.uppercased(), found != found.lowercased() {
+                    entry.replacement.uppercased()
+                } else if found.first?.isUppercase == true {
+                    entry.replacement.prefix(1).uppercased() + entry.replacement.dropFirst()
+                } else {
+                    entry.replacement
+                }
+                text.replaceSubrange(range, with: replacement)
+            }
+        }
+        return text
     }
 
     /// The areas the translations can use: a block with an empty translation (translated together with another one,
