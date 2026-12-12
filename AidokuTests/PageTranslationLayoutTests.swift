@@ -752,7 +752,7 @@ extension PageTranslationLayoutTests {
         let black: Layout.RGB = (10, 10, 10)
         let blue: Layout.RGB = (40, 90, 150)
         let gray: Layout.RGB = (25, 50, 80)
-        #expect(Layout.colorChange(lineColors: [black, black, blue]) == 2.0 / 3)
+        #expect(Layout.colorChange(lineColors: [black, black, blue]) == CGFloat(2) / 3)
         #expect(Layout.colorChange(lineColors: [black, blue, blue, blue]) == 0.25)
         #expect(Layout.colorChange(lineColors: [black, gray, blue]) == nil)
         #expect(Layout.colorChange(lineColors: [black, blue, black]) == nil)
