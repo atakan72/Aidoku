@@ -291,7 +291,9 @@ enum PageTranslationLayout {
         }
         instructions += """
             Keep the tone (casual, emotional, funny, rude), names, honorifics and made-up terms. \
-            Keep each translation about as short as the original.
+            Keep each translation about as short as the original. \
+            Stuttering repeats the start of the translated word, not of the original one \
+            (e.g. "E-EITHER WAY" becomes "J-JEDENFALLS" in German).
 
             """
         if source == "en" && target == "de" {
