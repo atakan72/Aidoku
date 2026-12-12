@@ -222,6 +222,18 @@ extension SettingsView {
             case "Logs.display":
                 path.push(LogViewController())
 
+            case "Reader.clearPageTranslations":
+                confirmAction(
+                    title: NSLocalizedString("CLEAR_PAGE_TRANSLATIONS"),
+                    message: NSLocalizedString("CLEAR_PAGE_TRANSLATIONS_TEXT")
+                ) {
+                    if #available(iOS 18.0, *) {
+                        Task {
+                            await PageTranslator.shared.removeAllTranslations()
+                        }
+                    }
+                }
+
             case "Advanced.clearTrackedManga":
                 confirmAction(
                     title: NSLocalizedString("CLEAR_TRACKED_MANGA"),
@@ -380,6 +392,8 @@ extension SettingsView {
             CategoryMultiSelectSettingView(setting: setting, categories: $categoriesAndGroups, authToOpen: true)
         } else if setting.key == AppSettings.library.excludedUpdateCategories.key {
             CategoryMultiSelectSettingView(setting: setting, categories: $categoriesOnly, authToOpen: false)
+        } else if setting.key == AppSettings.reader.translationCost.key {
+            PageTranslationCostView()
         }
     }
 }

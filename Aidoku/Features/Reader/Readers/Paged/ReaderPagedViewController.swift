@@ -1358,7 +1358,23 @@ extension ReaderPagedViewController: UIContextMenuInteractionDelegate {
                 }
             }
 
-            return UIMenu(title: "", children: actions)
+            var children: [UIMenuElement] = actions
+            if
+                #available(iOS 18.0, *),
+                AppSettings.reader.translatePages.get(),
+                let image = pageView.image,
+                let page = self.pageViewControllers.first(where: { $0.pageView?.imageView == pageView })?.page,
+                let menu = PageTranslator.shared.contextMenu(
+                    page: page,
+                    image: image,
+                    point: CGPoint(x: location.x / pageView.bounds.width, y: location.y / pageView.bounds.height),
+                    presenter: self,
+                    setImage: { pageView.image = $0 }
+                )
+            {
+                children.append(menu)
+            }
+            return UIMenu(title: "", children: children)
         })
     }
 
