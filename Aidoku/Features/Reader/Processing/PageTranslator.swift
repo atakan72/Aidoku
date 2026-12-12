@@ -1768,8 +1768,8 @@ extension PageTranslator {
             best.style.extraWeight = min(4, 100 * CGFloat(difference) * CGFloat(best.metrics.height) / renderSize)
         }
         // strokes of small lettering are too thin to measure their weight
-        let style = original.height >= 16 ? best.style : marked(best.style, italic: false)
-        return (style, renderSize * CGFloat(original.height) / CGFloat(best.metrics.height))
+        let matched = original.height >= 16 ? best.style : marked(best.style, italic: false)
+        return (matched, renderSize * CGFloat(original.height) / CGFloat(best.metrics.height))
     }
 
     /// Lays out text in the area at about the size of the original lettering, with lines of about equal length.
