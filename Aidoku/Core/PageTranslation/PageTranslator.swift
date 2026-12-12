@@ -261,8 +261,7 @@ final class PageTranslator {
         } else {
             var neighbors = PageNeighbors()
             if context.isContinuous {
-                let pages = chapterPages[chapter] ?? []
-                if let found = await Self.neighbors(of: page, in: pages, source: chapterSource, pageStore: chapterPageStore) {
+                if let found = await neighbors(of: page) {
                     neighbors = found
                 } else {
                     isComplete = false
@@ -374,6 +373,11 @@ final class PageTranslator {
     }
 
     /// Keeps the pages of a chapter shown in the reader, e.g. one added before or after the current one in a continuous reader.
+    /// The images of the pages before and after a page of the chapters in the reader.
+    func neighbors(of page: Page) async -> PageNeighbors? {
+        await Self.neighbors(of: page, in: chapterPages[page.chapterId] ?? [], source: chapterSource, pageStore: chapterPageStore)
+    }
+
     func register(_ pages: [Page]) {
         for (chapter, pages) in Dictionary(grouping: pages, by: \.chapterId) {
             chapterPages[chapter] = pages

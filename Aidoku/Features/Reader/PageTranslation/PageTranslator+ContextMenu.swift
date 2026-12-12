@@ -9,8 +9,8 @@ import UIKit
 
 @available(iOS 18.0, *)
 extension PageTranslator {
-    /// Context menu actions for a shown page: show the original or the translation, and fix the translation of the bubble
-    /// at the point (in fractions of the page size). `setImage` shows another image of the page.
+    /// Context menu actions for a shown page: show the original or the translation, fix the translation of the bubble
+    /// at the point (in fractions of the page size), and report a bad translation. `setImage` shows another image of the page.
     func contextMenu(
         page: Page,
         image: UIImage,
@@ -44,6 +44,13 @@ extension PageTranslator {
                 }
             })
         }
+        actions.append(
+            UIAction(title: NSLocalizedString("REPORT_TRANSLATION"), image: UIImage(systemName: "exclamationmark.bubble")) { _ in
+                Task {
+                    await self.shareReport(page: page, original: original, translated: image, presenter: presenter)
+                }
+            }
+        )
         return UIMenu(options: .displayInline, children: actions)
     }
 

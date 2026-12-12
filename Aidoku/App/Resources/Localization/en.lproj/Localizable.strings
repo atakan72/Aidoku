@@ -593,6 +593,7 @@
 "SHOW_TRANSLATION" = "Show Translation";
 "RETRANSLATE_BUBBLE" = "Translate Bubble Again";
 "EDIT_TRANSLATION" = "Edit Translation";
+"REPORT_TRANSLATION" = "Report Bad AI Translation";
 "CLOUD_TRANSLATION" = "Cloud Translation";
 "CLOUD_TRANSLATION_TEXT" = "With a Claude or OpenRouter API key, page images and their text are sent to that service, which gives much better translations. The costs are charged to your API account.";
 "TRANSLATION_API_KEY_PLACEHOLDER" = "Claude or OpenRouter";
