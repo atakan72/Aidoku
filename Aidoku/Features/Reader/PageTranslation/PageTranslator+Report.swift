@@ -81,7 +81,7 @@ extension PageTranslator {
             bubbles: bubbles
         )
         // the pages around it show lettering cut by its edges, and the story around it
-        let neighbors = await neighbors(of: page) ?? PageNeighbors()
+        let neighbors = await self.neighbors(of: page) ?? PageNeighbors()
         return await Self.writeReport(report, original: original, translated: translated, neighbors: neighbors)
     }
 

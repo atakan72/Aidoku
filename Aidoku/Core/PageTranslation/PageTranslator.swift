@@ -261,7 +261,7 @@ final class PageTranslator {
         } else {
             var neighbors = PageNeighbors()
             if context.isContinuous {
-                if let found = await neighbors(of: page) {
+                if let found = await self.neighbors(of: page) {
                     neighbors = found
                 } else {
                     isComplete = false
