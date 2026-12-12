@@ -61,6 +61,8 @@ final class PageTranslator {
     @ObservationIgnored var batchTask: Task<Void, Never>?
     @ObservationIgnored var submissionTask: Task<Void, Never>?
     @ObservationIgnored var downloadTask: Task<Void, Never>?
+    /// The chapter numbers of the downloads translated since launch.
+    @ObservationIgnored var translatedDownloads: Set<String> = []
     /// Pages of the current manga waiting for a batch ("chapter|page").
     @ObservationIgnored var batchPages: Set<String> = []
     /// Chapters being sent as batches, and those of them being read meanwhile, which aren't sent then.

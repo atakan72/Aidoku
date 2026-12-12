@@ -14,6 +14,12 @@ extension PageTranslator {
     /// Downloads are sent one after another, so many finished downloads don't recognize all their pages at once.
     func translateDownload(_ download: Download) async {
         guard canTranslateAsBatch else { return }
+        // of a chapter downloaded from several scanlators, only the first is translated
+        let chapter = download.chapter
+        if chapter.chapterNumber != nil || chapter.volumeNumber != nil {
+            let number = "\(download.mangaIdentifier)|\(chapter.volumeNumber ?? -1)|\(chapter.chapterNumber ?? -1)"
+            guard translatedDownloads.insert(number).inserted else { return }
+        }
         let previous = downloadTask
         let task = Task {
             await previous?.value

@@ -1051,6 +1051,16 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         return nil
     }
 
+    /// The next chapter with another number, by the same scanlators if there's one, to translate as a batch while reading.
+    /// Unlike the next chapter to read, never another version of the current chapter.
+    private func nextChapterToTranslate() -> AidokuRunner.Chapter? {
+        guard
+            let currentIndex = chapterList.firstIndex(of: chapter),
+            let index = chapterList[..<currentIndex].lastIndex(where: { !areDuplicates($0, chapter) })
+        else { return nil }
+        return findBestChapterMatch(from: index, step: -1)
+    }
+
     func getPreviousChapter() -> AidokuRunner.Chapter? {
         guard
             var index = chapterList.firstIndex(of: chapter)
@@ -1179,7 +1189,7 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         activityIndicator.stopAnimating()
         if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
             PageTranslator.shared.translateAhead(pages, source: source, pageStore: temporaryPageStore)
-            if AppSettings.reader.translateChaptersAsBatches.get(), let next = getNextChapter() {
+            if AppSettings.reader.translateChaptersAsBatches.get(), let next = nextChapterToTranslate() {
                 PageTranslator.shared.translateAsBatch(next, manga: manga, source: source)
             }
         }
