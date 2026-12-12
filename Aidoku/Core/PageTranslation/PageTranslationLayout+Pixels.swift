@@ -424,6 +424,15 @@ extension PageTranslationLayout {
         return (median(core.map(\.0)), median(core.map(\.1)), median(core.map(\.2)))
     }
 
+    /// Where lettering changes from the color of its first lines to that of its last ones, as a fraction of its lines,
+    /// if each line is one of the two colors, e.g. black and the color of a few highlighted words. Nil if they're shaded gradually.
+    static func colorChange(lineColors: [RGB]) -> CGFloat? {
+        guard let first = lineColors.first, let last = lineColors.last, !isSimilar(first, last) else { return nil }
+        let firstCount = lineColors.prefix { isSimilar($0, first) }.count
+        guard lineColors.dropFirst(firstCount).allSatisfy({ isSimilar($0, last) }) else { return nil }
+        return CGFloat(firstCount) / CGFloat(lineColors.count)
+    }
+
     /// The color to draw a translation in: the color of the original lettering if it stands out from the background,
     /// otherwise black or white.
     static func textColor(inkColor: RGB?, background: RGB) -> RGB {

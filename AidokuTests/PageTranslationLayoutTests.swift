@@ -747,6 +747,18 @@ extension PageTranslationLayoutTests {
         }
     }
 
+    @Test("Lines in two colors change color between two lines, shaded lines don't")
+    func colorChange() {
+        let black: Layout.RGB = (10, 10, 10)
+        let blue: Layout.RGB = (40, 90, 150)
+        let gray: Layout.RGB = (25, 50, 80)
+        #expect(Layout.colorChange(lineColors: [black, black, blue]) == 2.0 / 3)
+        #expect(Layout.colorChange(lineColors: [black, blue, blue, blue]) == 0.25)
+        #expect(Layout.colorChange(lineColors: [black, gray, blue]) == nil)
+        #expect(Layout.colorChange(lineColors: [black, blue, black]) == nil)
+        #expect(Layout.colorChange(lineColors: [blue, blue]) == nil)
+    }
+
     @Test("Requests are sent as a Message Batch and its results are read by ID")
     func cloudBatch() throws {
         let page = CloudTranslation.PageRequest(model: "claude-haiku-5-5", instructions: "I", prompt: "P")

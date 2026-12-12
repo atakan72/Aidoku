@@ -17,6 +17,8 @@ extension PageTranslator {
         var outline: UIColor?
         /// The color at the bottom of text shaded from its color at the top.
         var bottomColor: UIColor?
+        /// Where the lines of text in two colors change to `bottomColor`, as a fraction of the lines, nil if it's shaded gradually.
+        var bottomColorStart: CGFloat?
     }
 
     nonisolated static func render(
@@ -216,7 +218,8 @@ extension PageTranslator {
                     blue: CGFloat(outline.2) / 255,
                     alpha: 1
                 ),
-                bottomColor: bottomColor.map { UIColor(red: CGFloat($0.0) / 255, green: CGFloat($0.1) / 255, blue: CGFloat($0.2) / 255, alpha: 1) }
+                bottomColor: bottomColor.map { UIColor(red: CGFloat($0.0) / 255, green: CGFloat($0.1) / 255, blue: CGFloat($0.2) / 255, alpha: 1) },
+                bottomColorStart: erasure.bottomInkStart
             ))
         }
 
@@ -243,14 +246,18 @@ extension PageTranslator {
                 text.text.draw(with: rect, options: .usesLineFragmentOrigin, attributes: attributes, context: nil)
             }
         }
+        var colors = [text.attributes[.foregroundColor] as? UIColor, text.bottomColor].compactMap { $0?.cgColor }
+        var locations: [CGFloat] = [0, 1]
+        // lines in two colors change color between two lines, at about the same place as in the original
+        if let start = text.bottomColorStart, let font = text.attributes[.font] as? UIFont, colors.count == 2 {
+            let lines = max(1, (text.rect.height / font.lineHeight).rounded())
+            let line = min(max((start * lines).rounded(), 1), max(1, lines - 1))
+            colors = [colors[0], colors[0], colors[1], colors[1]]
+            locations = [0, line / lines, line / lines, 1]
+        }
         guard
-            let bottomColor = text.bottomColor,
-            let topColor = text.attributes[.foregroundColor] as? UIColor,
-            let gradient = CGGradient(
-                colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                colors: [topColor.cgColor, bottomColor.cgColor] as CFArray,
-                locations: nil
-            )
+            colors.count >= 2,
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: locations)
         else {
             text.text.draw(with: text.rect, options: .usesLineFragmentOrigin, attributes: text.attributes, context: nil)
             return

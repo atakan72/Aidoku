@@ -42,20 +42,29 @@ extension PageTranslator {
         var inkColor: PageTranslationLayout.RGB?
         /// The color at the bottom of lettering shaded from `inkColor` at the top to another color.
         var bottomInkColor: PageTranslationLayout.RGB?
+        /// Where the lines of lettering in two colors change to `bottomInkColor`, as a fraction of its lines, nil if it's shaded gradually.
+        var bottomInkStart: CGFloat?
         /// The inside of the speech bubble around the text, if there's one.
         var bubbleArea: CGRect?
         /// Whether the bubble is a rectangle, i.e. a narration box.
         var isBox = false
     }
 
-    /// The color of the lettering, or the colors of its top and bottom if it's shaded from one color to another.
+    struct InkColors {
+        var top: PageTranslationLayout.RGB?
+        var bottom: PageTranslationLayout.RGB?
+        var bottomStart: CGFloat?
+    }
+
+    /// The color of the lettering, or the colors of its top and bottom if it's shaded from one color to another
+    /// or its lines are in two colors.
     private nonisolated static func inkColors(
         _ ink: [Bool],
         block: PageTranslationLayout.Block,
         window: CGRect,
         background: PageTranslationLayout.RGB,
         color: (Int) -> PageTranslationLayout.RGB
-    ) -> (top: PageTranslationLayout.RGB?, bottom: PageTranslationLayout.RGB?) {
+    ) -> InkColors {
         let width = Int(window.width)
         let indices = ink.indices.filter { ink[$0] }
         let textRect = block.rect.offsetBy(dx: -window.minX, dy: -window.minY)
@@ -63,14 +72,27 @@ extension PageTranslator {
             PageTranslationLayout.inkColor(indices.filter { isIncluded(CGFloat($0 / width)) }.map(color), background: background)
         }
         let all = inkColor { _ in true }
+        guard block.lines.count >= 2 else { return InkColors(top: all) }
+        // e.g. a few highlighted words in another color, which then start on a line of their own
+        let lineColors = block.lines.sorted { $0.rect.minY < $1.rect.minY }.compactMap { line in
+            let rect = line.rect.offsetBy(dx: -window.minX, dy: -window.minY)
+            return inkColor(where: { $0 >= rect.minY && $0 < rect.maxY })
+        }
+        if
+            lineColors.count == block.lines.count,
+            let start = PageTranslationLayout.colorChange(lineColors: lineColors),
+            let top = lineColors.first,
+            let bottom = lineColors.last
+        {
+            return InkColors(top: top, bottom: bottom, bottomStart: start)
+        }
         // the lines of a bubble shaded together, e.g. from black to red
         guard
-            block.lines.count >= 2,
             let top = inkColor(where: { $0 < textRect.minY + textRect.height / 3 }),
             let bottom = inkColor(where: { $0 >= textRect.maxY - textRect.height / 3 }),
             !PageTranslationLayout.isSimilar(top, bottom)
-        else { return (all, nil) }
-        return (top, bottom)
+        else { return InkColors(top: all) }
+        return InkColors(top: top, bottom: bottom)
     }
 
     /// The recognized lines of a block, padded slightly, as a mask of the window.
@@ -189,6 +211,7 @@ extension PageTranslator {
             ink: ink,
             inkColor: lettering.top,
             bottomInkColor: lettering.bottom,
+            bottomInkStart: lettering.bottomStart,
             bubbleArea: bubbleArea,
             isBox: isBox
         )
@@ -280,6 +303,12 @@ extension PageTranslator {
                 )
             }
         )
-        return Erasure(window: window, ink: ink, inkColor: lettering.top, bottomInkColor: lettering.bottom)
+        return Erasure(
+            window: window,
+            ink: ink,
+            inkColor: lettering.top,
+            bottomInkColor: lettering.bottom,
+            bottomInkStart: lettering.bottomStart
+        )
     }
 }
