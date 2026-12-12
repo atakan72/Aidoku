@@ -50,6 +50,8 @@ extension PageTranslator {
         var bubbleArea: CGRect?
         /// Whether the bubble is a rectangle, i.e. a narration box.
         var isBox = false
+        /// Whether the lettering was left as it is, as it couldn't be erased cleanly.
+        var isKept = false
     }
 
     struct InkColors {
@@ -225,15 +227,17 @@ extension PageTranslator {
 
     /// Erases lettering on a gradient or artwork: the background is estimated from the area's border,
     /// and only what differs from it is erased. Where the background isn't smooth enough for that,
-    /// the whole area is covered with the estimate.
+    /// the recognized lines are covered with the estimate, or with `keepsDetailedLettering`, the lettering is kept,
+    /// as large lettering on detailed artwork would be smeared.
     nonisolated static func eraseArtwork(
         _ bitmap: Bitmap,
         block: PageTranslationLayout.Block,
         area: CGRect,
-        cutEdges: (top: Bool, bottom: Bool),
-        background: PageTranslationLayout.RGB
+        background: PageTranslationLayout.RGB,
+        keepsDetailedLettering: Bool
     ) -> Erasure {
         let bounds = CGRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height)
+        let cutEdges = (top: block.rect.minY < 0, bottom: block.rect.maxY > bounds.maxY)
         let window = area.insetBy(dx: -0.3 * block.lineHeight, dy: -0.3 * block.lineHeight).intersection(bounds).integral
         let width = Int(window.width)
         let height = Int(window.height)
@@ -274,6 +278,9 @@ extension PageTranslator {
         let inkCount = ink.reduce(0) { $1 ? $0 + 1 : $0 }
         // lettering covers far less than its rect; more "ink" than that means the background has detail of its own
         guard inkCount * 2 < Int(textRect.width * textRect.height) else {
+            guard !keepsDetailedLettering else {
+                return Erasure(window: window, ink: ink, inkColor: nil, isKept: true)
+            }
             // then only the recognized lines are covered, filled in from around them
             let lines = linesMask(block, window: window)
             let mask = interior.indices.map { interior[$0] && lines[$0] }

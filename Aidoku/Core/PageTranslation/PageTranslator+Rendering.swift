@@ -87,22 +87,7 @@ extension PageTranslator {
                     // also where the model only fixed an OCR mistake
                     !PageTranslationLayout.isSameText(translation, sourceTexts[index], allowsPart: false)
                 else { continue }
-                let fontSize = PageTranslationLayout.minimumFontSize(imageWidth: bounds.width) * 1.2
-                let width = max(block.rect.width, bounds.width / 4)
-                var area = CGRect(x: block.rect.midX - width / 2, y: block.rect.maxY, width: width, height: 3 * fontSize)
-                if area.maxY > bounds.maxY {
-                    area.origin.y = block.rect.minY - area.height
-                }
-                area.origin.x = min(max(area.minX, 0), bounds.maxX - area.width)
-                let (text, textRect, attributes) = layOutText(
-                    translation.uppercased(with: locale),
-                    in: area,
-                    style: FontStyle(name: "ComicNeue-Bold"),
-                    fontSizes: fontSize...fontSize,
-                    locale: locale,
-                    color: .black
-                )
-                texts.append(.init(text: text as NSString, rect: textRect, attributes: attributes, outline: .white))
+                texts.append(caption(translation, for: block.rect, bounds: bounds, locale: locale))
                 continue
             }
             // skip text that didn't change (names), also if just its punctuation did
@@ -171,9 +156,21 @@ extension PageTranslator {
             let plainErasure = isPlainBackground || !isShaded && textBackground * 10 >= textSamples * 4
                 ? erasePlain(bitmap, block: block, area: area, background: background, requiresBubble: !isPlainBackground)
                 : nil
-            let erasure = plainErasure ?? eraseArtwork(bitmap, block: block, area: area, cutEdges: cutEdges, background: background)
+            let isLarge = block.lineHeight >= 1.4 * medianLineHeight
+            let erasure = plainErasure ?? eraseArtwork(
+                bitmap,
+                block: block,
+                area: area,
+                background: background,
+                keepsDetailedLettering: isLarge
+            )
             // the text was translated together with another block, or is translated on the neighboring page
             guard !translation.isEmpty, isTranslatedHere else { continue }
+            // large lettering drawn into detailed artwork is kept, like a sound effect
+            if erasure.isKept {
+                texts.append(caption(translation, for: block.rect, bounds: bounds, locale: locale))
+                continue
+            }
 
             // keep the text near where it was, with some room for longer translations
             let textArea = translationAreas[index]
@@ -186,7 +183,6 @@ extension PageTranslator {
                 layoutArea = bubbleArea
             }
 
-            let isLarge = block.lineHeight >= 1.4 * medianLineHeight
             // heavy lettering the model takes for shouting isn't a shout without an exclamation mark or large letters,
             // nor is an exclaimed line in a bubble open to the page's margin
             let isExclaimed = block.text.contains("!")
@@ -319,6 +315,27 @@ extension PageTranslator {
 
     /// Lays out text in the area at about the size of the original lettering, with lines of about equal length.
     /// Words too long for the area are hyphenated. If the text doesn't fit at the minimum size, it overflows the area slightly.
+    /// A small translation below lettering that is kept, like scanlations add to sound effects
+    /// (above it at the bottom of the page).
+    private nonisolated static func caption(_ translation: String, for rect: CGRect, bounds: CGRect, locale: Locale) -> DrawnText {
+        let fontSize = PageTranslationLayout.minimumFontSize(imageWidth: bounds.width) * 1.2
+        let width = max(rect.width, bounds.width / 4)
+        var area = CGRect(x: rect.midX - width / 2, y: rect.maxY, width: width, height: 3 * fontSize)
+        if area.maxY > bounds.maxY {
+            area.origin.y = rect.minY - area.height
+        }
+        area.origin.x = min(max(area.minX, 0), bounds.maxX - area.width)
+        let (text, textRect, attributes) = layOutText(
+            translation.uppercased(with: locale),
+            in: area,
+            style: FontStyle(name: "ComicNeue-Bold"),
+            fontSizes: fontSize...fontSize,
+            locale: locale,
+            color: .black
+        )
+        return DrawnText(text: text as NSString, rect: textRect, attributes: attributes, outline: .white)
+    }
+
     private nonisolated static func layOutText(
         _ text: String,
         in area: CGRect,
