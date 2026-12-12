@@ -314,8 +314,11 @@
 "COPY" = "Kopieren";
 "CROP_BORDERS" = "Ränder bearbeiten";
 "PAGE_TRANSLATION" = "Seitenübersetzung";
-"PAGE_TRANSLATION_SETTINGS_TEXT" = "Übersetzt den Text von Comicseiten beim Lesen in die Sprache der App. Ohne API-Schlüssel läuft alles auf diesem Gerät mit Apple Intelligence oder Apple Übersetzen.";
+"PAGE_TRANSLATION_SETTINGS_TEXT" = "Übersetzt den Text von Comicseiten beim Lesen in deine Sprache. Ohne API-Schlüssel läuft alles auf diesem Gerät mit Apple Intelligence oder Apple Übersetzen.";
 "TRANSLATE_PAGES" = "Seiten übersetzen";
+"TRANSLATION_LANGUAGE" = "Übersetzen in";
+"APP_LANGUAGE" = "App-Sprache";
+"TRANSLATION_LANGUAGE_TEXT" = "Seiten, die schon in dieser Sprache sind, werden nicht übersetzt. Ohne API-Schlüssel sind nur Sprachen möglich, die Apple Übersetzen unterstützt.";
 "TRANSLATE_AHEAD" = "Vorab übersetzen";
 "TRANSLATE_WHOLE_CHAPTER" = "Ganzes Kapitel übersetzen";
 "TRANSLATE_WHOLE_CHAPTER_TEXT" = "Sofort beim Lesen, damit jede Seite beim Umblättern fertig ist. Normaler Preis.";
