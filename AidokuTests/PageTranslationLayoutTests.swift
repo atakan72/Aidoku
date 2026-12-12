@@ -66,6 +66,14 @@ import Testing
             line("small text", 0, 150, 200, 15)
         ])
         #expect(blocks.count == 2)
+
+        // a sound effect next to a bubble isn't merged with it for being padded as much as its large letters
+        let next = Layout.blocks(from: [
+            line("PLEASE MAKE YOUR WAY", 100, 100, 200),
+            line("TO THE SHELTER.", 120, 124, 160),
+            line("CLAMOR", 0, 165, 150, 60)
+        ])
+        #expect(next.map(\.text) == ["PLEASE MAKE YOUR WAY TO THE SHELTER.", "CLAMOR"])
     }
 
     @Test("Blocks whose erased areas overlap are merged in reading order")
@@ -506,6 +514,11 @@ import Testing
         let color = Layout.inkColor(ink, background: white)
         #expect(color.map { [$0.0, $0.1, $0.2] } == [200, 40, 40])
         #expect(Layout.inkColor([], background: white) == nil)
+        // the fill, not the highlights standing out more from the background, or the darker edges of blue lettering
+        let cyan = Array(repeating: (0, 220, 230) as Layout.RGB, count: 5) + Array(repeating: (250, 250, 250), count: 4)
+        #expect(Layout.inkColor(cyan, background: (0, 0, 0)).map { [$0.0, $0.1, $0.2] } == [0, 220, 230])
+        let blue = Array(repeating: (40, 90, 210) as Layout.RGB, count: 5) + Array(repeating: (10, 20, 70), count: 4)
+        #expect(Layout.inkColor(blue, background: white).map { [$0.0, $0.1, $0.2] } == [40, 90, 210])
         #expect(Layout.textColor(inkColor: (200, 40, 40), background: white) == (200, 40, 40))
         #expect(Layout.textColor(inkColor: (230, 230, 230), background: white) == (0, 0, 0))
         #expect(Layout.textColor(inkColor: nil, background: (20, 20, 20)) == (255, 255, 255))

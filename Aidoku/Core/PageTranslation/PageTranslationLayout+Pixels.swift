@@ -412,15 +412,28 @@ extension PageTranslationLayout {
         )
     }
 
-    /// The color of lettering: the median of the ink pixels that differ most from the background,
-    /// which leaves out the anti-aliased edges. Nil without ink.
+    /// The color of lettering: the most common color of its ink, which leaves out anti-aliased edges
+    /// as well as outlines and highlights in another color. Nil without ink.
     static func inkColor(_ colors: [RGB], background: RGB) -> RGB? {
         guard !colors.isEmpty else { return nil }
         func distance(_ color: RGB) -> Int {
             abs(Int(color.0) - Int(background.0)) + abs(Int(color.1) - Int(background.1)) + abs(Int(color.2) - Int(background.2))
         }
-        let threshold = median(colors.map { UInt8(min(255, distance($0) / 3)) })
-        let core = colors.filter { distance($0) / 3 >= Int(threshold) }
+        // colors in steps of 32, of which the most common one is the fill, or the one standing out more
+        func bucket(_ color: RGB) -> Int {
+            (Int(color.0) / 32) << 16 | (Int(color.1) / 32) << 8 | Int(color.2) / 32
+        }
+        let buckets = Dictionary(grouping: colors, by: bucket)
+        guard let fill = buckets.values.max(by: { first, second in
+            first.count != second.count ? first.count < second.count : distance(first[0]) < distance(second[0])
+        }) else { return nil }
+        // also from similar colors just across a step
+        let mean = (
+            UInt8(fill.map { Int($0.0) }.reduce(0, +) / fill.count),
+            UInt8(fill.map { Int($0.1) }.reduce(0, +) / fill.count),
+            UInt8(fill.map { Int($0.2) }.reduce(0, +) / fill.count)
+        )
+        let core = colors.filter { isSimilar($0, mean) }
         return (median(core.map(\.0)), median(core.map(\.1)), median(core.map(\.2)))
     }
 
