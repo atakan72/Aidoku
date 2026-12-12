@@ -95,15 +95,18 @@ enum PageTranslationLayout {
             }
         }
 
-        // merge groups whose erased areas overlap, so translations are never drawn on top of each other
-        func area(_ group: [Line]) -> CGRect {
-            let rect = group.dropFirst().reduce(group[0].rect) { $0.union($1.rect) }
-            let padding = (group.map(\.rect.height).min() ?? 0) * erasePadding
-            return rect.insetBy(dx: -padding, dy: -padding)
+        // merge groups whose erased areas overlap, so translations are never drawn on top of each other,
+        // padded as much as the smaller lettering, so a large sound effect next to a bubble stays apart from it
+        func overlap(_ first: [Line], _ second: [Line]) -> Bool {
+            let padding = (first + second).map(\.rect.height).min().map { $0 * erasePadding } ?? 0
+            func area(_ group: [Line]) -> CGRect {
+                group.dropFirst().reduce(group[0].rect) { $0.union($1.rect) }.insetBy(dx: -padding, dy: -padding)
+            }
+            return area(first).intersects(area(second))
         }
         var index = 0
         while index < groups.count {
-            if let other = groups.indices.first(where: { $0 != index && area(groups[$0]).intersects(area(groups[index])) }) {
+            if let other = groups.indices.first(where: { $0 != index && overlap(groups[$0], groups[index]) }) {
                 groups[min(index, other)] += groups[max(index, other)]
                 groups.remove(at: max(index, other))
                 index = 0
