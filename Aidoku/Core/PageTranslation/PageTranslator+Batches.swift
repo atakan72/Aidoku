@@ -13,7 +13,7 @@ extension PageTranslator {
     /// Translates a downloaded chapter, as a batch or else page by page right away.
     /// Downloads are translated one after another, so many finished downloads don't recognize all their pages at once.
     func translateDownload(_ download: Download) async {
-        let asBatch = AppSettings.reader.translateDownloadsAsBatches.get() && canTranslateAsBatch
+        let asBatch = AppSettings.reader.translateAheadAsBatches.get() && canTranslateAsBatch
         guard asBatch || canTranslateInBackground else { return }
         // of a chapter downloaded from several scanlators, only the first is translated
         let chapter = download.chapter
@@ -31,18 +31,18 @@ extension PageTranslator {
         await task.value
     }
 
-    /// Translates the next chapter as a batch while reading, without downloading it.
-    /// If it's opened before the batch has ended, its pages are translated right away instead.
-    func translateAsBatch(_ chapter: AidokuRunner.Chapter, manga: AidokuRunner.Manga, source: AidokuRunner.Source?) {
-        guard canTranslateAsBatch else { return }
+    /// Translates the next chapter while reading, without downloading it, as a batch or else page by page right away.
+    /// If it's opened before, its pages that aren't translated yet are translated by the reader instead.
+    func translateNextChapter(_ chapter: AidokuRunner.Chapter, manga: AidokuRunner.Manga, source: AidokuRunner.Source?) {
+        let asBatch = AppSettings.reader.translateAheadAsBatches.get() && canTranslateAsBatch
+        guard asBatch || canTranslateInBackground else { return }
         submissionTask?.cancel()
         submissionTask = Task {
             let pages = await Self.pages(of: chapter, manga: manga, source: source)
-            await translateChapter(pages, manga: manga, chapter: chapter, source: source, asBatch: true)
+            await translateChapter(pages, manga: manga, chapter: chapter, source: source, asBatch: asBatch)
         }
     }
 
-    /// Whether pages can be translated with a Claude Message Batch now, which costs half as much and is usually done within an hour.
     /// Whether chapters can be translated with the cloud model while not being read.
     private var canTranslateInBackground: Bool {
         !Self.apiKey.isEmpty
@@ -51,6 +51,7 @@ extension PageTranslator {
             && (!AppSettings.reader.translateAheadOnlyOnWifi.get() || Reachability.getConnectionType() == .wifi)
     }
 
+    /// Whether pages can be translated with a Claude Message Batch now, which costs half as much and is usually done within an hour.
     private var canTranslateAsBatch: Bool {
         canTranslateInBackground && CloudTranslation.Provider(apiKey: Self.apiKey).hasBatches
     }

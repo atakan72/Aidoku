@@ -13,9 +13,9 @@ struct ReaderSettings: Sendable {
             translatePages,
             translationLanguage,
             translateChapterAhead,
+            translateNextChapter,
             translateDownloads,
-            translateDownloadsAsBatches,
-            translateChaptersAsBatches,
+            translateAheadAsBatches,
             translateAheadOnlyOnWifi,
             translationEditing,
             translationApiToken,
@@ -41,12 +41,12 @@ struct ReaderSettings: Sendable {
     // the language to translate pages into (empty: the app's language)
     let translationLanguage = SettingsKey<String>("Reader.translationLanguage", default: "")
     let translateChapterAhead = SettingsKey<Bool>("Reader.translateChapterAhead", default: false)
+    // translates the next chapter with the cloud model while reading, without downloading it
+    let translateNextChapter = SettingsKey<Bool>("Reader.translateNextChapter", default: false)
     // translates downloaded chapters with the cloud model
     let translateDownloads = SettingsKey<Bool>("Reader.translateDownloads", default: false)
-    // with the Claude Message Batches API, at half the price, instead of each page right away
-    let translateDownloadsAsBatches = SettingsKey<Bool>("Reader.translateDownloadsAsBatches", default: true)
-    // translates the next chapter (and the current one, if not translated right away) with Message Batches while reading
-    let translateChaptersAsBatches = SettingsKey<Bool>("Reader.translateChaptersAsBatches", default: false)
+    // the next chapter and downloads with the Claude Message Batches API, at half the price, instead of each page right away
+    let translateAheadAsBatches = SettingsKey<Bool>("Reader.translateAheadAsBatches", default: true)
     let translateAheadOnlyOnWifi = SettingsKey<Bool>("Reader.translateAheadOnlyOnWifi", default: true)
     // re-translating and editing bubbles from the page's context menu
     let translationEditing = SettingsKey<Bool>("Reader.translationEditing", default: true)

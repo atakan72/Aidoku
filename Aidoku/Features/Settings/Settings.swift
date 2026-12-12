@@ -754,22 +754,22 @@ extension Settings {
                         value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_WHOLE_CHAPTER_TEXT")))
                     ),
                     .init(
+                        key: AppSettings.reader.translateNextChapter.key,
+                        title: NSLocalizedString("TRANSLATE_NEXT_CHAPTER"),
+                        requires: AppSettings.reader.translatePages.key,
+                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_NEXT_CHAPTER_TEXT")))
+                    ),
+                    .init(
                         key: AppSettings.reader.translateDownloads.key,
                         title: NSLocalizedString("TRANSLATE_DOWNLOADS"),
                         requires: AppSettings.reader.translatePages.key,
                         value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_DOWNLOADS_TEXT")))
                     ),
                     .init(
-                        key: AppSettings.reader.translateDownloadsAsBatches.key,
-                        title: NSLocalizedString("TRANSLATE_DOWNLOADS_AS_BATCHES"),
-                        requires: AppSettings.reader.translateDownloads.key,
-                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_DOWNLOADS_AS_BATCHES_TEXT")))
-                    ),
-                    .init(
-                        key: AppSettings.reader.translateChaptersAsBatches.key,
-                        title: NSLocalizedString("TRANSLATE_CHAPTERS_AS_BATCHES"),
+                        key: AppSettings.reader.translateAheadAsBatches.key,
+                        title: NSLocalizedString("TRANSLATE_AS_BATCHES"),
                         requires: AppSettings.reader.translatePages.key,
-                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_CHAPTERS_AS_BATCHES_TEXT")))
+                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_AS_BATCHES_TEXT")))
                     ),
                     .init(
                         key: AppSettings.reader.translateAheadOnlyOnWifi.key,

@@ -1189,8 +1189,8 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         activityIndicator.stopAnimating()
         if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
             PageTranslator.shared.translateAhead(pages, source: source, pageStore: temporaryPageStore)
-            if AppSettings.reader.translateChaptersAsBatches.get(), let next = nextChapterToTranslate() {
-                PageTranslator.shared.translateAsBatch(next, manga: manga, source: source)
+            if AppSettings.reader.translateNextChapter.get(), let next = nextChapterToTranslate() {
+                PageTranslator.shared.translateNextChapter(next, manga: manga, source: source)
             }
         }
         if pages.isEmpty {
