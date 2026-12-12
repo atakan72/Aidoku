@@ -244,35 +244,43 @@ import Testing
 
     @Test("Anthropic keys call the Messages API with the image before the prompt")
     func anthropicRequest() throws {
-        let request = try #require(Layout.cloudRequest(
-            apiKey: "sk-ant-123",
-            model: Layout.cloudModel(apiKey: "sk-ant-123", best: false),
+        let page = CloudTranslation.PageRequest(
+            model: CloudTranslation.model(apiKey: "sk-ant-123", quality: .fast),
             instructions: "Translate.",
             prompt: "1: Hi",
             jpegImage: Data([1, 2])
-        ))
+        )
+        let request = try CloudTranslation.request(page, apiKey: "sk-ant-123")
         #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/messages")
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-ant-123")
         #expect(request.value(forHTTPHeaderField: "anthropic-version") != nil)
         let httpBody = try #require(request.httpBody)
         let body = try #require(JSONSerialization.jsonObject(with: httpBody) as? [String: Any])
         #expect(body["model"] as? String == "claude-haiku-5-5")
+        #expect(body["max_tokens"] as? Int == 4096)
+        #expect((body["output_config"] as? [String: Any])?["effort"] as? String == "low")
         let system = try #require((body["system"] as? [[String: Any]])?.first)
         #expect(system["text"] as? String == "Translate.")
         #expect((system["cache_control"] as? [String: Any])?["type"] as? String == "ephemeral")
         let message = try #require((body["messages"] as? [[String: Any]])?.first)
+        #expect(message["role"] as? String == "user")
         let content = try #require(message["content"] as? [[String: Any]])
         #expect(content.map { $0["type"] as? String } == ["image", "text"])
-        #expect((content[0]["source"] as? [String: Any])?["data"] as? String == "AQI=")
+        let source = try #require(content[0]["source"] as? [String: Any])
+        #expect(source["data"] as? String == "AQI=")
+        #expect(source["media_type"] as? String == "image/jpeg")
         #expect(content[1]["text"] as? String == "1: Hi")
     }
 
     @Test("OpenRouter keys call the chat completions API with the chosen model")
     func openRouterRequest() throws {
-        let model = Layout.cloudModel(apiKey: "sk-or-v1-1", best: true)
-        let request = try #require(
-            Layout.cloudRequest(apiKey: "sk-or-v1-1", model: model, instructions: "Translate.", prompt: "1: Hi", jpegImage: nil)
+        let page = CloudTranslation.PageRequest(
+            model: CloudTranslation.model(apiKey: "sk-or-v1-1", quality: .best),
+            instructions: "Translate.",
+            prompt: "1: Hi",
+            jpegImage: Data([1, 2])
         )
+        let request = try CloudTranslation.request(page, apiKey: "sk-or-v1-1")
         #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer sk-or-v1-1")
         let httpBody = try #require(request.httpBody)
@@ -280,7 +288,10 @@ import Testing
         #expect(body["model"] as? String == "anthropic/claude-sonnet-5.5")
         let messages = try #require(body["messages"] as? [[String: Any]])
         #expect(messages.map { $0["role"] as? String } == ["system", "user"])
-        #expect((messages[1]["content"] as? [[String: Any]])?.count == 1)
+        #expect(messages[0]["content"] as? String == "Translate.")
+        let content = try #require(messages[1]["content"] as? [[String: Any]])
+        #expect(content.map { $0["type"] as? String } == ["image_url", "text"])
+        #expect((content[0]["image_url"] as? [String: Any])?["url"] as? String == "data:image/jpeg;base64,AQI=")
     }
 
     @Test("Response text and cost are read from both APIs, refusals and errors give nil")
@@ -298,16 +309,16 @@ import Testing
         let refusal = #"{"content":[],"stop_reason":"refusal"}"#
         let error = #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#
 
-        let anthropicResponse = try #require(Layout.cloudResponse(Data(anthropic.utf8)))
+        let anthropicResponse = try #require(CloudTranslation.answer(Data(anthropic.utf8)))
         #expect(anthropicResponse.text == "1: Hallo")
         #expect(abs(try #require(anthropicResponse.cost) - 0.0005) < 0.000_000_1)
         // 1000 + 2000 × 0.1 input tokens at $0.10, 400 output tokens at $0.50 per million
-        #expect(abs(try #require(Layout.cloudResponse(Data(cached.utf8))?.cost) - 0.00032) < 0.000_000_1)
-        #expect(Layout.cloudResponse(Data(openRouter.utf8))?.cost == 0.0012)
-        #expect(Layout.cloudResponse(Data(unknownModel.utf8))?.text == "1: Hallo")
-        #expect(Layout.cloudResponse(Data(unknownModel.utf8))?.cost == nil)
-        #expect(Layout.cloudResponse(Data(refusal.utf8)) == nil)
-        #expect(Layout.cloudResponse(Data(error.utf8)) == nil)
+        #expect(abs(try #require(CloudTranslation.answer(Data(cached.utf8))?.cost) - 0.00032) < 0.000_000_1)
+        #expect(CloudTranslation.answer(Data(openRouter.utf8))?.cost == 0.0012)
+        #expect(CloudTranslation.answer(Data(unknownModel.utf8))?.text == "1: Hallo")
+        #expect(CloudTranslation.answer(Data(unknownModel.utf8))?.cost == nil)
+        #expect(CloudTranslation.answer(Data(refusal.utf8)) == nil)
+        #expect(CloudTranslation.answer(Data(error.utf8)) == nil)
     }
 
     // MARK: Speech bubbles
@@ -738,8 +749,8 @@ extension PageTranslationLayoutTests {
 
     @Test("Requests are sent as a Message Batch and its results are read by ID")
     func cloudBatch() throws {
-        let page = try #require(Layout.cloudRequest(apiKey: "sk-ant-x", model: "claude-haiku-5-5", instructions: "I", prompt: "P", jpegImage: nil))
-        let request = try #require(Layout.cloudBatchRequest(apiKey: "sk-ant-x", requests: [(id: "page1", request: page)]))
+        let page = CloudTranslation.PageRequest(model: "claude-haiku-5-5", instructions: "I", prompt: "P")
+        let request = try CloudTranslation.batchRequest([(id: "page1", page: page)], apiKey: "sk-ant-x")
         #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/messages/batches")
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-ant-x")
         let httpBody = try #require(request.httpBody)
@@ -748,15 +759,18 @@ extension PageTranslationLayoutTests {
         #expect(batchRequest["custom_id"] as? String == "page1")
         #expect((batchRequest["params"] as? [String: Any])?["model"] as? String == "claude-haiku-5-5")
 
-        #expect(Layout.cloudBatchResultsURL(Data(#"{"processing_status":"in_progress","results_url":null}"#.utf8)) == nil)
-        #expect(Layout.cloudBatchResultsURL(Data(#"{"processing_status":"ended","results_url":"https://a.b/r"}"#.utf8))?.absoluteString == "https://a.b/r")
+        #expect(CloudTranslation.resultsURL(Data(#"{"id":"b","processing_status":"in_progress","results_url":null}"#.utf8)) == nil)
+        #expect(
+            CloudTranslation.resultsURL(Data(#"{"id":"b","processing_status":"ended","results_url":"https://a.b/r"}"#.utf8))?
+                .absoluteString == "https://a.b/r"
+        )
 
-        let results = Layout.cloudBatchResults(Data("""
+        let answers = CloudTranslation.batchAnswers(Data("""
             {"custom_id":"page1","result":{"type":"succeeded","message":{"content":[{"type":"text","text":"1: Hallo"}]}}}
             {"custom_id":"page2","result":{"type":"errored","error":{"type":"overloaded_error"}}}
             """.utf8))
-        #expect(results.keys.sorted() == ["page1"])
-        #expect(Layout.cloudResponse(try #require(results["page1"]))?.text == "1: Hallo")
+        #expect(answers.keys.sorted() == ["page1"])
+        #expect(answers["page1"]?.text == "1: Hallo")
     }
 
     // MARK: Bubble outlines

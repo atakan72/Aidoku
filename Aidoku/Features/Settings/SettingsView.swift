@@ -227,7 +227,11 @@ extension SettingsView {
                     title: NSLocalizedString("CLEAR_PAGE_TRANSLATIONS"),
                     message: NSLocalizedString("CLEAR_PAGE_TRANSLATIONS_TEXT")
                 ) {
-                    PageTranslationStore.removeAll()
+                    if #available(iOS 18.0, *) {
+                        Task {
+                            await PageTranslator.shared.removeAllTranslations()
+                        }
+                    }
                 }
 
             case "Advanced.clearTrackedManga":

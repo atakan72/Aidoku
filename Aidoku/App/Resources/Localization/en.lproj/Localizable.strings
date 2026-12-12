@@ -580,7 +580,7 @@
 "TRANSLATE_DOWNLOADS" = "Translate Downloads";
 "TRANSLATE_DOWNLOADS_TEXT" = "As a batch with a Claude API key: half the price, but it can take up to an hour (rarely longer).";
 "TRANSLATE_CHAPTERS_AS_BATCHES" = "Translate Chapters as Batches";
-"TRANSLATE_CHAPTERS_AS_BATCHES_TEXT" = "With a Claude API key, the next chapter is translated as a batch while you read, without downloading it: half the price, but it can take up to an hour. Without \"Translate Whole Chapter\", the current chapter too, showing the original pages until it's done.";
+"TRANSLATE_CHAPTERS_AS_BATCHES_TEXT" = "With a Claude API key, the next chapter is translated as a batch while you read, without downloading it: half the price, but it can take up to an hour. If you open it before that, its pages are translated right away.";
 "ONLY_ON_WIFI" = "Only on Wi-Fi";
 "TRANSLATING_CHAPTER" = "Translating chapter: %1$ld of %2$ld pages";
 "CLEAR_PAGE_TRANSLATIONS" = "Clear Stored Translations";
@@ -594,6 +594,7 @@
 "CLOUD_TRANSLATION" = "Cloud Translation";
 "CLOUD_TRANSLATION_TEXT" = "With a Claude or OpenRouter API key, page images and their text are sent to that service, which gives much better translations. The costs are charged to your API account.";
 "TRANSLATION_API_KEY_PLACEHOLDER" = "Claude or OpenRouter";
+"TRANSLATION_API_KEY_INVALID" = "The API key was refused, so pages are translated on this device.";
 "TRANSLATION_QUALITY" = "Quality";
 "TRANSLATION_QUALITY_FAST" = "Fast and Cheap";
 "TRANSLATION_QUALITY_BEST" = "Best";

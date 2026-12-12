@@ -122,6 +122,7 @@ class ReaderWebtoonPageNode: BaseObservingCellNode {
     deinit {
         cancelLiveTextAnalysis()
         cancelDictionaryTextAnalysis()
+        translationTask?.cancel()
     }
 
     override func layout() {
@@ -163,6 +164,8 @@ class ReaderWebtoonPageNode: BaseObservingCellNode {
 
         cancelLiveTextAnalysis()
         cancelDictionaryTextAnalysis()
+        // a page scrolled past that's waiting to be translated isn't needed anymore
+        translationTask?.cancel()
         clearDisplayedImage()
         clearDictionaryOverlays()
         hasScheduledDictionaryTextAnalysis = false

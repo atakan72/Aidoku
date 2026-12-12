@@ -332,6 +332,7 @@ class ReaderViewController: BaseObservingViewController {
             controller.view.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
             controller.view.backgroundColor = .clear
             controller.view.isUserInteractionEnabled = false
+            controller.view.accessibilityElementsHidden = true
             add(child: controller)
             pageTranslationController = controller
         } else {
@@ -373,11 +374,6 @@ class ReaderViewController: BaseObservingViewController {
         }
         addObserver(forName: AppSettings.reader.translatePages.key, using: pageTranslationBlock)
         addObserver(forName: AppSettings.reader.translationLanguage.key, using: pageTranslationBlock)
-        addObserver(forName: .pageTranslationBatchEnded) { [weak self] notification in
-            // show the translations of the chapter's pages that waited for a batch
-            guard let self, notification.object as? String == self.chapter.key else { return }
-            reloadBlock(notification)
-        }
         addObserver(forName: AppSettings.dictionary.overlayPadding.key, using: reloadBlock)
         addObserver(forName: AppSettings.dictionary.overlayTextScaleMultiplier.key, using: reloadBlock)
         let dictionaryReloadBlock: (Notification) -> Void = { [weak self] _ in
@@ -1183,11 +1179,8 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         activityIndicator.stopAnimating()
         if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
             PageTranslator.shared.translateAhead(pages, source: source, pageStore: temporaryPageStore)
-            if AppSettings.reader.translateChaptersAsBatches.get() {
-                let next = getNextChapter()
-                Task {
-                    await PageTranslator.shared.translateAsBatches(pages, chapter: chapter, next: next, manga: manga, source: source)
-                }
+            if AppSettings.reader.translateChaptersAsBatches.get(), let next = getNextChapter() {
+                PageTranslator.shared.translateAsBatch(next, manga: manga, source: source)
             }
         }
         if pages.isEmpty {

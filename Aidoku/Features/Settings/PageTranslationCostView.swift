@@ -30,7 +30,7 @@ struct PageTranslationCostView: View {
             }
             Text(String(
                 format: NSLocalizedString("TRANSLATION_COSTS_THIS_MONTH"),
-                (month == PageTranslationCostView.currentMonth ? monthCost : 0).formatted(format)
+                (month == CloudTranslation.currentMonth ? monthCost : 0).formatted(format)
             ))
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -41,11 +41,5 @@ struct PageTranslationCostView: View {
                 pages = 0
             }
         }
-    }
-
-    /// The current month as stored with the monthly cost ("2026-12").
-    static var currentMonth: String {
-        let components = Calendar.current.dateComponents([.year, .month], from: Date())
-        return String(format: "%04d-%02d", components.year ?? 0, components.month ?? 0)
     }
 }

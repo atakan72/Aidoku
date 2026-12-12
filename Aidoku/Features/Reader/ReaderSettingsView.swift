@@ -26,6 +26,7 @@ struct ReaderSettingsView: View {
     @StateObject private var dictionaryTextOverlayModeEnabled = UserDefaultsBool(key: AppSettings.dictionary.textOverlayMode.key)
     @StateObject private var restrictOCRLanguages = UserDefaultsBool(key: AppSettings.dictionary.restrictOCRLanguages.key)
     @StateObject private var autoScroll = UserDefaultsBool(key: "Reader.autoScroll")
+    @StateObject private var translatePages = UserDefaultsBool(key: AppSettings.reader.translatePages.key)
 
     // All available font families on the system
     private static let availableFonts: [String] = {
@@ -303,10 +304,15 @@ extension ReaderSettingsView {
                             value: .toggle(.init())
                         )
                     )
-                    if AppSettings.reader.translatePages.get(), let progress = PageTranslator.shared.progress {
+                    if translatePages.value, let progress = PageTranslator.shared.progress {
                         Text(String(format: NSLocalizedString("TRANSLATING_CHAPTER"), progress.done, progress.total))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+                    if translatePages.value, PageTranslator.shared.isApiKeyInvalid {
+                        Text(NSLocalizedString("TRANSLATION_API_KEY_INVALID"))
+                            .font(.footnote)
+                            .foregroundStyle(.red)
                     }
                 }
             }

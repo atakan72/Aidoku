@@ -80,6 +80,8 @@ class ReaderPageView: UIView {
 
     deinit {
         cancelDictionaryTextAnalysis()
+        // a page that's waiting to be translated isn't needed anymore
+        translationTask?.cancel()
     }
 
     func configure() {

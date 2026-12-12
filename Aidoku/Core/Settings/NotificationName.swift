@@ -64,7 +64,6 @@ extension Notification.Name {
     // reader
     static let readerShowingBars = Self("readerShowingBars")
     static let readerHidingBars = Self("readerHidingBars")
-    static let pageTranslationBatchEnded = Self("pageTranslationBatchEnded")
 
     // settings
     static let historyLockTabSetting = Self("History.lockHistoryTab")
