@@ -411,10 +411,12 @@ enum PageTranslationLayout {
 
     /// Parses "1: original => translation" lines, putting each translation on the number of the text it repeats:
     /// the model sometimes adds a line for text in the image that OCR missed, or skips one, which shifts the following ones.
-    /// A translation whose original isn't one of the texts near its number is left out, a line without an original stays.
+    /// A line without an original stays on its number, as does one whose original isn't one of the texts near it
+    /// (e.g. with an OCR mistake fixed beyond recognition) if no other translation was put there.
     static func parseAlignedLines(_ output: String, texts: [String]) -> [String?] {
         let lines = parseNumberedLines(output, count: texts.count)
         var results = [String?](repeating: nil, count: texts.count)
+        var unmatched: [(number: Int, translation: String)] = []
         func unquoted(_ text: Substring) -> String {
             text.trimmingCharacters(in: .whitespaces)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "\"„“”"))
@@ -435,7 +437,12 @@ enum PageTranslationLayout {
                 ?? candidates.first { isSameText(original, texts[$0]) }
             if let index {
                 results[index] = unquoted(line[arrow.upperBound...])
+            } else {
+                unmatched.append((number, unquoted(line[arrow.upperBound...])))
             }
+        }
+        for line in unmatched where results[line.number] == nil {
+            results[line.number] = line.translation
         }
         return results
     }

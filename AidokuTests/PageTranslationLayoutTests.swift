@@ -639,6 +639,10 @@ extension PageTranslationLayoutTests {
         ])
         // lines without the original stay on their number, OCR mistakes still match
         #expect(Layout.parseAlignedLines("1: Hallo\n2: \"DlNG\" => SFX: Pling", texts: ["HELLO", "DING"]) == ["Hallo", "SFX: Pling"])
+        // an original that matches no text still fills its own number if nothing else did
+        #expect(Layout.parseAlignedLines("1: HOW LONG MUST I => Wie lange noch?\n2: I'M SO SICK OF IT. => Ich hab's satt.", texts: [
+            "HOVV IONG MUSI", "I'M SO SICK OF IT."
+        ]) == ["Wie lange noch?", "Ich hab's satt."])
         #expect(Layout.isSameText("SHOULDN'T SAY THAT", "SHOULDNT SAY THAT"))
         #expect(!Layout.isSameText("WHAM", "SQUELCH"))
     }
