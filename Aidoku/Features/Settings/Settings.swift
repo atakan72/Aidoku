@@ -705,21 +705,43 @@ extension Settings {
         )
     ]
 
+    // languages to translate pages into other than the app's language
+    private static let pageTranslationLanguageCodes: [String] = [
+        "ar", "bn", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fr", "he", "hi", "hu", "id", "it", "ja", "ko",
+        "ms", "nb", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tl", "tr", "uk", "vi", "zh-Hans", "zh-Hant"
+    ].sorted {
+        SourceLanguage.compare($0, $1) == .orderedAscending
+    }
+
+    private static let pageTranslationLanguageTitles = pageTranslationLanguageCodes.map { SourceLanguage.displayName(for: $0) }
+
     private static let pageTranslationSettings: [Setting] = [
         .init(
-            value: .group(.init(items: [
-                .init(
-                    key: AppSettings.reader.translatePages.key,
-                    title: NSLocalizedString("TRANSLATE_PAGES"),
-                    value: .toggle(.init())
-                ),
-                .init(
-                    key: AppSettings.reader.translationEditing.key,
-                    title: NSLocalizedString("EDIT_TRANSLATIONS"),
-                    requires: AppSettings.reader.translatePages.key,
-                    value: .toggle(.init(subtitle: NSLocalizedString("EDIT_TRANSLATIONS_TEXT")))
-                )
-            ]))
+            value: .group(.init(
+                footer: NSLocalizedString("TRANSLATION_LANGUAGE_TEXT"),
+                items: [
+                    .init(
+                        key: AppSettings.reader.translatePages.key,
+                        title: NSLocalizedString("TRANSLATE_PAGES"),
+                        value: .toggle(.init())
+                    ),
+                    .init(
+                        key: AppSettings.reader.translationLanguage.key,
+                        title: NSLocalizedString("TRANSLATION_LANGUAGE"),
+                        requires: AppSettings.reader.translatePages.key,
+                        value: .select(.init(
+                            values: [""] + pageTranslationLanguageCodes,
+                            titles: [NSLocalizedString("APP_LANGUAGE")] + pageTranslationLanguageTitles
+                        ))
+                    ),
+                    .init(
+                        key: AppSettings.reader.translationEditing.key,
+                        title: NSLocalizedString("EDIT_TRANSLATIONS"),
+                        requires: AppSettings.reader.translatePages.key,
+                        value: .toggle(.init(subtitle: NSLocalizedString("EDIT_TRANSLATIONS_TEXT")))
+                    )
+                ]
+            ))
         ),
         .init(
             title: NSLocalizedString("TRANSLATE_AHEAD"),

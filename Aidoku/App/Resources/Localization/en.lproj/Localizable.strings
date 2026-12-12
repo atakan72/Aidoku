@@ -569,8 +569,11 @@
 "DISABLE_DOUBLE_TAP_ZOOM" = "Disable Double Tap Zoom";
 "LIVE_TEXT" = "Live Text";
 "PAGE_TRANSLATION" = "Page Translation";
-"PAGE_TRANSLATION_SETTINGS_TEXT" = "Translate the text of comic pages into the app's language while reading. Without an API key, everything runs on this device with Apple Intelligence or Apple Translate.";
+"PAGE_TRANSLATION_SETTINGS_TEXT" = "Translate the text of comic pages into your language while reading. Without an API key, everything runs on this device with Apple Intelligence or Apple Translate.";
 "TRANSLATE_PAGES" = "Translate Pages";
+"TRANSLATION_LANGUAGE" = "Translate Into";
+"APP_LANGUAGE" = "App Language";
+"TRANSLATION_LANGUAGE_TEXT" = "Pages already in this language aren't translated. Without an API key, only languages that Apple Translate supports can be translated.";
 "TRANSLATE_AHEAD" = "Translate Ahead";
 "TRANSLATE_WHOLE_CHAPTER" = "Translate Whole Chapter";
 "TRANSLATE_WHOLE_CHAPTER_TEXT" = "Right away while reading, so every page is ready when you turn to it. Normal price.";

@@ -11,6 +11,7 @@ struct ReaderSettings: Sendable {
             autoScrollPosition,
             upscaleQuality,
             translatePages,
+            translationLanguage,
             translateChapterAhead,
             translateDownloads,
             translateChaptersAsBatches,
@@ -36,6 +37,8 @@ struct ReaderSettings: Sendable {
         }
         return nil
     })
+    // the language to translate pages into (empty: the app's language)
+    let translationLanguage = SettingsKey<String>("Reader.translationLanguage", default: "")
     let translateChapterAhead = SettingsKey<Bool>("Reader.translateChapterAhead", default: false)
     // translates downloaded chapters with the Claude Message Batches API, at half the price
     let translateDownloads = SettingsKey<Bool>("Reader.translateDownloads", default: false)

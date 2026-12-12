@@ -319,13 +319,14 @@ class ReaderViewController: BaseObservingViewController {
         guard #available(iOS 18.0, *) else { return }
         if AppSettings.reader.translatePages.get() {
             let translator = PageTranslator.shared
-            let previousLanguage = translator.source
+            let previousSource = translator.source
+            let previousTarget = translator.target
             translator.configure(
                 manga: manga.identifier,
                 language: chapter.language ?? source?.languages.first,
                 readingMode: readingMode
             )
-            guard pageTranslationController == nil || translator.source != previousLanguage else { return }
+            guard pageTranslationController == nil || translator.source != previousSource || translator.target != previousTarget else { return }
             pageTranslationController?.remove()
             let controller = UIHostingController(rootView: PageTranslationSessionView(source: translator.source, target: translator.target))
             controller.view.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -366,10 +367,12 @@ class ReaderViewController: BaseObservingViewController {
         addObserver(forName: AppSettings.reader.upscaleQuality.key, using: reloadBlock)
         addObserver(forName: "Reader.cropBorders", using: reloadBlock)
         addObserver(forName: "Reader.liveText", using: reloadBlock)
-        addObserver(forName: AppSettings.reader.translatePages.key) { [weak self] notification in
+        let pageTranslationBlock: (Notification) -> Void = { [weak self] notification in
             self?.updatePageTranslationSession()
             reloadBlock(notification)
         }
+        addObserver(forName: AppSettings.reader.translatePages.key, using: pageTranslationBlock)
+        addObserver(forName: AppSettings.reader.translationLanguage.key, using: pageTranslationBlock)
         addObserver(forName: .pageTranslationBatchEnded) { [weak self] notification in
             // show the translations of the chapter's pages that waited for a batch
             guard let self, notification.object as? String == self.chapter.key else { return }

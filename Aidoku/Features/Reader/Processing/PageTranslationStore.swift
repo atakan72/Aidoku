@@ -13,7 +13,6 @@ import Foundation
 enum PageTranslationStore {
     private struct StoredManga: Codable {
         var id: MangaIdentifier
-        var glossary: [String]
     }
 
     /// Pages of a downloaded chapter sent to Claude as a Message Batch, waiting for their translations.
@@ -43,13 +42,14 @@ enum PageTranslationStore {
         write(pages, to: chapterURL(manga: manga, chapter: chapter))
     }
 
-    static func glossary(manga: MangaIdentifier) -> [String] {
-        let stored: StoredManga? = read(mangaURL(manga))
-        return stored?.glossary ?? []
+    /// The names and terms of a manga and their translations into a language, so they're translated the same on every page.
+    static func glossary(manga: MangaIdentifier, language: String) -> [String] {
+        read(glossaryURL(manga: manga, language: language)) ?? []
     }
 
-    static func save(glossary: [String], manga: MangaIdentifier) {
-        write(StoredManga(id: manga, glossary: glossary), to: mangaURL(manga))
+    static func save(glossary: [String], manga: MangaIdentifier, language: String) {
+        createMangaFile(manga)
+        write(glossary, to: glossaryURL(manga: manga, language: language))
     }
 
     static func batches() -> [Batch] {
@@ -116,8 +116,12 @@ enum PageTranslationStore {
     /// Creates the file that identifies a manga's directory, so expired translations can be checked against the library.
     private static func createMangaFile(_ manga: MangaIdentifier) {
         if !FileManager.default.fileExists(atPath: mangaURL(manga).path) {
-            save(glossary: [], manga: manga)
+            write(StoredManga(id: manga), to: mangaURL(manga))
         }
+    }
+
+    private static func glossaryURL(manga: MangaIdentifier, language: String) -> URL {
+        mangaDirectory(manga).appendingPathComponent("glossary-\(fileName(language)).json")
     }
 
     private static func chapterURL(manga: MangaIdentifier, chapter: String) -> URL {

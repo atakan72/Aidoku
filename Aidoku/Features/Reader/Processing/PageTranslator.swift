@@ -28,7 +28,7 @@ final class PageTranslator {
 
     /// The language of the current chapter, and the app's language to translate into.
     private(set) var source = Locale.Language(identifier: "en")
-    let target = Locale.Language(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+    private(set) var target = PageTranslator.targetLanguage()
     /// Whether speech bubbles side by side are read from right to left (manga).
     private var rightToLeft = false
     /// Whether the pages are shown one below the other without gaps (webtoons), so lettering can be cut by the edge between two pages.
@@ -87,20 +87,30 @@ final class PageTranslator {
     /// Sets the manga, language and reading mode of the chapter being read. Chapters without a language are taken as English.
     func configure(manga: MangaIdentifier, language: String?, readingMode: ReadingMode) {
         let source = Self.language(language)
+        let target = Self.targetLanguage()
         let rightToLeft = readingMode == .rtl
         let isContinuous = readingMode == .webtoon || readingMode == .continuous
-        if source != self.source || rightToLeft != self.rightToLeft || isContinuous != self.isContinuous {
+        if source != self.source || target != self.target || rightToLeft != self.rightToLeft || isContinuous != self.isContinuous {
             cache.removeAllObjects()
             untranslatedPages.removeAll()
         }
         if manga != self.manga {
-            glossary = PageTranslationStore.glossary(manga: manga)
             chapterPages.removeAll()
+        }
+        if manga != self.manga || target != self.target {
+            glossary = PageTranslationStore.glossary(manga: manga, language: target.minimalIdentifier)
         }
         self.manga = manga
         self.source = source
+        self.target = target
         self.rightToLeft = rightToLeft
         self.isContinuous = isContinuous
+    }
+
+    /// The language chosen to translate into, or else the app's language.
+    private nonisolated static func targetLanguage() -> Locale.Language {
+        let code = AppSettings.reader.translationLanguage.get()
+        return Locale.Language(identifier: code.isEmpty ? Bundle.main.preferredLocalizations.first ?? "en" : code)
     }
 
     private static func language(_ code: String?) -> Locale.Language {
@@ -118,15 +128,16 @@ final class PageTranslator {
         return "\(page.chapterId)|\(page.zipURL ?? "")|\(source)|\(image.size.width)x\(image.size.height)"
     }
 
-    /// Key of a page in the stored translations of its chapter, by its image source, which stays the same across launches.
-    private static func storageKey(page: Page) -> String? {
+    /// Key of a page's translation into a language in the stored translations of its chapter,
+    /// by its image source, which stays the same across launches.
+    private static func storageKey(page: Page, language: Locale.Language) -> String? {
         let url = page.imageURL.flatMap { URL(string: $0) }
         // downloaded files are identified by name, as the app's directory can change
         // some sources tell pages apart only by the query
         guard
             let source = url.map({ $0.isFileURL ? $0.lastPathComponent : $0.path + ($0.query.map { "?\($0)" } ?? "") }) ?? page.base64
         else { return nil }
-        return PageTranslationStore.fileName(source)
+        return PageTranslationStore.fileName("\(language.minimalIdentifier)\n\(source)")
     }
 
     /// Returns the translated page, or nil if it couldn't be translated (the original should be shown).
@@ -175,7 +186,7 @@ final class PageTranslator {
         let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
         let manga = manga
         let chapter = page.chapterId
-        let storageKey = Self.storageKey(page: page)
+        let storageKey = Self.storageKey(page: page, language: target)
         let stored = await Task.detached {
             guard let manga, let storageKey else { return nil as PageTranslationLayout.StoredPage? }
             return PageTranslationStore.pages(manga: manga, chapter: chapter)[storageKey]
@@ -478,8 +489,9 @@ final class PageTranslator {
         if !split.glossary.isEmpty, let manga {
             glossary = PageTranslationLayout.mergeGlossary(glossary, with: split.glossary)
             let glossary = glossary
+            let language = target.minimalIdentifier
             await Task.detached {
-                PageTranslationStore.save(glossary: glossary, manga: manga)
+                PageTranslationStore.save(glossary: glossary, manga: manga, language: language)
             }.value
         }
         return await complete(
@@ -788,7 +800,7 @@ extension PageTranslator {
             (PageTranslationStore.pages(manga: manga, chapter: chapter), PageTranslationStore.batches())
         }.value
         let waiting = Set(batches.filter { $0.manga == manga && $0.chapter == chapter }.flatMap(\.pages.keys))
-        let glossary = manga == self.manga ? glossary : PageTranslationStore.glossary(manga: manga)
+        let glossary = manga == self.manga ? glossary : PageTranslationStore.glossary(manga: manga, language: target.minimalIdentifier)
         let instructions = PageTranslationLayout.languageModelInstructions(
             source: language.languageCode?.identifier ?? "en",
             target: targetCode,
@@ -802,7 +814,7 @@ extension PageTranslator {
         let isContinuous = manga == self.manga ? isContinuous : runnerManga.viewer == .webtoon
         for page in pages where page.type == .imagePage && !page.isTextPage {
             guard
-                let key = Self.storageKey(page: page),
+                let key = Self.storageKey(page: page, language: target),
                 stored[key] == nil,
                 !waiting.contains(key),
                 recognizedPages[key] == nil,
@@ -908,7 +920,7 @@ extension PageTranslator {
             return
         }
 
-        var glossary = batch.manga == manga ? glossary : PageTranslationStore.glossary(manga: batch.manga)
+        var glossary = batch.manga == manga ? glossary : PageTranslationStore.glossary(manga: batch.manga, language: target.minimalIdentifier)
         for (id, data) in PageTranslationLayout.cloudBatchResults(results) {
             guard var page = batch.pages[id], let response = PageTranslationLayout.cloudResponse(data) else { continue }
             let split = PageTranslationLayout.splitGlossary(response.text)
@@ -925,8 +937,9 @@ extension PageTranslator {
             }.value
         }
         let finalGlossary = glossary
+        let language = target.minimalIdentifier
         await Task.detached {
-            PageTranslationStore.save(glossary: finalGlossary, manga: batch.manga)
+            PageTranslationStore.save(glossary: finalGlossary, manga: batch.manga, language: language)
             PageTranslationStore.remove(batch)
         }.value
         if batch.manga == manga {
@@ -1000,7 +1013,7 @@ extension PageTranslator {
     private func bubble(at point: CGPoint, page: Page) -> (index: Int, page: PageTranslationLayout.StoredPage)? {
         guard
             let manga,
-            let key = Self.storageKey(page: page),
+            let key = Self.storageKey(page: page, language: target),
             let stored = PageTranslationStore.pages(manga: manga, chapter: page.chapterId)[key],
             // the bubble is a bit larger than its text; lettering cut by the page's edge counts on the page with its center
             let index = stored.blocks.firstIndex(where: {
@@ -1015,7 +1028,7 @@ extension PageTranslator {
     private func changeTranslation(of index: Int, to text: String?, page: Page, original: UIImage) async -> UIImage? {
         guard
             let manga,
-            let key = Self.storageKey(page: page),
+            let key = Self.storageKey(page: page, language: target),
             let cgImage = original.cgImage,
             var stored = PageTranslationStore.pages(manga: manga, chapter: page.chapterId)[key],
             stored.translations.indices.contains(index)
