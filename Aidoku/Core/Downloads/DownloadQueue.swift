@@ -310,6 +310,11 @@ extension DownloadQueue: DownloadTaskDelegate {
         progressBlocks.removeValue(forKey: download.chapterIdentifier)
         onCompletion?()
         NotificationCenter.default.post(name: .downloadFinished, object: download)
+        if #available(iOS 18.0, *), AppSettings.reader.translatePages.get(), AppSettings.reader.translateDownloads.get() {
+            Task { @MainActor in
+                await PageTranslator.shared.translateDownload(download)
+            }
+        }
     }
 
     func downloadFailed(download: Download) async {

@@ -37,6 +37,7 @@ class ReaderWebtoonPageNode: BaseObservingCellNode {
 
     private var shouldShowLiveTextButton = false
     private var liveTextAnalysisTask: Task<Void, Never>?
+    private var translationTask: Task<Void, Never>?
 
     private var hasScheduledDictionaryTextAnalysis = false
     private var needsDictionaryOverlayRender = false
@@ -509,6 +510,21 @@ extension ReaderWebtoonPageNode {
         await loadImage(url: extractedURL, context: nil)
     }
 
+    /// Swaps in the translated image when it's ready.
+    @available(iOS 18.0, *)
+    private func translateDisplayedImage(_ image: UIImage) {
+        translationTask?.cancel()
+        guard imageNode.animatedData == nil, imageNode.imageView?.isAnimatingGIF != true else { return }
+        translationTask = Task { @MainActor [weak self, page] in
+            guard
+                let translated = await PageTranslator.shared.translate(image, page: page),
+                let self,
+                self.imageNode.image === image
+            else { return }
+            self.imageNode.image = translated
+        }
+    }
+
     private func loadText(_ text: String) {
         self.text = text
         if isNodeLoaded {
@@ -525,6 +541,9 @@ extension ReaderWebtoonPageNode {
         if let image {
             progressNode.isHidden = true
             imageNode.image = image
+            if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
+                translateDisplayedImage(image)
+            }
 
             Task { @MainActor in
                 imageNode.isUserInteractionEnabled = true

@@ -295,6 +295,20 @@ extension ReaderSettingsView {
                         value: .toggle(.init())
                     )
                 )
+                if #available(iOS 18.0, *) {
+                    SettingView(
+                        setting: .init(
+                            key: AppSettings.reader.translatePages.key,
+                            title: NSLocalizedString("TRANSLATE_PAGES"),
+                            value: .toggle(.init())
+                        )
+                    )
+                    if AppSettings.reader.translatePages.get(), let progress = PageTranslator.shared.progress {
+                        Text(String(format: NSLocalizedString("TRANSLATING_CHAPTER"), progress.done, progress.total))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             SettingView(
                 setting: .init(

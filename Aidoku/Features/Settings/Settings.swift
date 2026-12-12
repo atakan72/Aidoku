@@ -83,6 +83,14 @@ enum Settings {
                             icon: .system(name: "character.book.closed.fill", color: "indigo"),
                             info: NSLocalizedString("DICTIONARY_SETTINGS_TEXT")
                         ))
+                    ),
+                    .init(
+                        title: NSLocalizedString("PAGE_TRANSLATION"),
+                        value: .page(.init(
+                            items: pageTranslationSettings,
+                            icon: .system(name: "translate", color: "purple"),
+                            info: NSLocalizedString("PAGE_TRANSLATION_SETTINGS_TEXT")
+                        ))
                     )
                 ]
             } else {
@@ -694,6 +702,101 @@ extension Settings {
                     )
                 ]
             ))
+        )
+    ]
+
+    private static let pageTranslationSettings: [Setting] = [
+        .init(
+            value: .group(.init(items: [
+                .init(
+                    key: AppSettings.reader.translatePages.key,
+                    title: NSLocalizedString("TRANSLATE_PAGES"),
+                    value: .toggle(.init())
+                ),
+                .init(
+                    key: AppSettings.reader.translationEditing.key,
+                    title: NSLocalizedString("EDIT_TRANSLATIONS"),
+                    requires: AppSettings.reader.translatePages.key,
+                    value: .toggle(.init(subtitle: NSLocalizedString("EDIT_TRANSLATIONS_TEXT")))
+                )
+            ]))
+        ),
+        .init(
+            title: NSLocalizedString("TRANSLATE_AHEAD"),
+            value: .group(.init(
+                items: [
+                    .init(
+                        key: AppSettings.reader.translateChapterAhead.key,
+                        title: NSLocalizedString("TRANSLATE_WHOLE_CHAPTER"),
+                        requires: AppSettings.reader.translatePages.key,
+                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_WHOLE_CHAPTER_TEXT")))
+                    ),
+                    .init(
+                        key: AppSettings.reader.translateDownloads.key,
+                        title: NSLocalizedString("TRANSLATE_DOWNLOADS"),
+                        requires: AppSettings.reader.translatePages.key,
+                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_DOWNLOADS_TEXT")))
+                    ),
+                    .init(
+                        key: AppSettings.reader.translateChaptersAsBatches.key,
+                        title: NSLocalizedString("TRANSLATE_CHAPTERS_AS_BATCHES"),
+                        requires: AppSettings.reader.translatePages.key,
+                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_CHAPTERS_AS_BATCHES_TEXT")))
+                    ),
+                    .init(
+                        key: AppSettings.reader.translateAheadOnlyOnWifi.key,
+                        title: NSLocalizedString("ONLY_ON_WIFI"),
+                        requires: AppSettings.reader.translatePages.key,
+                        value: .toggle(.init())
+                    )
+                ]
+            ))
+        ),
+        .init(
+            title: NSLocalizedString("CLOUD_TRANSLATION"),
+            value: .group(.init(
+                footer: NSLocalizedString("CLOUD_TRANSLATION_TEXT"),
+                items: [
+                    .init(
+                        key: AppSettings.reader.translationApiToken.key,
+                        title: NSLocalizedString("API_KEY"),
+                        value: .text(.init(
+                            placeholder: NSLocalizedString("TRANSLATION_API_KEY_PLACEHOLDER"),
+                            autocapitalizationType: UITextAutocapitalizationType.none.rawValue,
+                            returnKeyType: UIReturnKeyType.done.rawValue,
+                            autocorrectionDisabled: true,
+                            secure: true
+                        ))
+                    ),
+                    .init(
+                        key: AppSettings.reader.translationQuality.key,
+                        title: NSLocalizedString("TRANSLATION_QUALITY"),
+                        value: .select(.init(
+                            values: ReaderSettings.TranslationQuality.allCases.map(\.rawValue),
+                            titles: ReaderSettings.TranslationQuality.allCases.map(\.title)
+                        ))
+                    ),
+                    .init(
+                        key: AppSettings.reader.translationMonthlyLimit.key,
+                        title: NSLocalizedString("TRANSLATION_MONTHLY_LIMIT"),
+                        value: .stepper(.init(minimumValue: 0, maximumValue: 100))
+                    ),
+                    .init(
+                        key: AppSettings.reader.translationCost.key,
+                        title: NSLocalizedString("TRANSLATION_COSTS"),
+                        value: .custom
+                    )
+                ]
+            ))
+        ),
+        .init(
+            value: .group(.init(items: [
+                .init(
+                    key: "Reader.clearPageTranslations",
+                    title: NSLocalizedString("CLEAR_PAGE_TRANSLATIONS"),
+                    value: .button(.init())
+                )
+            ]))
         )
     ]
 
