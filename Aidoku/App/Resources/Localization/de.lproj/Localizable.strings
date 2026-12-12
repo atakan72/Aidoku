@@ -323,11 +323,11 @@
 "TRANSLATE_WHOLE_CHAPTER" = "Ganzes Kapitel übersetzen";
 "TRANSLATE_WHOLE_CHAPTER_TEXT" = "Sofort beim Lesen, damit jede Seite beim Umblättern fertig ist. Normaler Preis.";
 "TRANSLATE_DOWNLOADS" = "Downloads übersetzen";
-"TRANSLATE_DOWNLOADS_TEXT" = "Mit einem API-Schlüssel werden heruntergeladene Kapitel im Hintergrund übersetzt, damit sie beim Lesen fertig sind.";
+"TRANSLATE_DOWNLOADS_TEXT" = "Mit API-Schlüssel im Hintergrund, damit sie beim Lesen fertig sind.";
 "TRANSLATE_DOWNLOADS_AS_BATCHES" = "Downloads als Batch übersetzen";
-"TRANSLATE_DOWNLOADS_AS_BATCHES_TEXT" = "Mit einem Claude-API-Schlüssel: halber Preis, kann aber bis zu einer Stunde dauern (selten länger). Sonst wird jede Seite direkt nach dem Download übersetzt.";
+"TRANSLATE_DOWNLOADS_AS_BATCHES_TEXT" = "Nur Claude: halber Preis, kann aber bis zu einer Stunde dauern.";
 "TRANSLATE_CHAPTERS_AS_BATCHES" = "Kapitel als Batch übersetzen";
-"TRANSLATE_CHAPTERS_AS_BATCHES_TEXT" = "Mit einem Claude-API-Schlüssel wird das nächste Kapitel schon beim Lesen als Batch übersetzt, ohne Download: halber Preis, kann aber bis zu einer Stunde dauern. Öffnest du es vorher, werden seine Seiten sofort übersetzt.";
+"TRANSLATE_CHAPTERS_AS_BATCHES_TEXT" = "Nur Claude: das nächste Kapitel beim Lesen. Halber Preis, bis zu einer Stunde.";
 "ONLY_ON_WIFI" = "Nur mit WLAN";
 "TRANSLATING_CHAPTER" = "Kapitel wird übersetzt: %1$ld von %2$ld Seiten";
 "CLEAR_PAGE_TRANSLATIONS" = "Gespeicherte Übersetzungen löschen";
