@@ -64,19 +64,28 @@ extension PageTranslator {
 
         /// The plausible lines of observations in a part of the image.
         func lines(_ observations: [RecognizedTextObservation], in part: CGRect) -> [(line: PageTranslationLayout.Line, confidence: Float)] {
-            observations.compactMap { observation -> (line: PageTranslationLayout.Line, confidence: Float)? in
+            observations.flatMap { observation -> [(line: PageTranslationLayout.Line, confidence: Float)] in
                 guard
                     let candidate = observation.topCandidates(1).first,
                     case let text = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines),
                     !text.isEmpty
-                else { return nil }
-                let line = PageTranslationLayout.Line(
-                    text: text,
-                    rect: PageTranslationLayout.imageRect(fromNormalized: observation.boundingBox.cgRect, imageSize: part.size)
+                else { return [] }
+                func imageRect(_ normalized: NormalizedRect) -> CGRect {
+                    PageTranslationLayout.imageRect(fromNormalized: normalized.cgRect, imageSize: part.size)
                         .offsetBy(dx: part.minX, dy: part.minY)
-                )
-                guard PageTranslationLayout.isPlausible(line) else { return nil }
-                return (line, candidate.confidence)
+                }
+                let line = PageTranslationLayout.Line(text: text, rect: imageRect(observation.boundingBox))
+                let wordRanges = candidate.string.split(whereSeparator: \.isWhitespace).map { $0.startIndex..<$0.endIndex }
+                let words = wordRanges.compactMap { range in
+                    candidate.boundingBox(for: range).map {
+                        PageTranslationLayout.Line(text: String(candidate.string[range]), rect: imageRect($0.boundingBox))
+                    }
+                }
+                var split = [line]
+                if words.count == wordRanges.count, case let runs = PageTranslationLayout.splitLine(words: words), runs.count > 1 {
+                    split = runs
+                }
+                return split.filter(PageTranslationLayout.isPlausible).map { ($0, candidate.confidence) }
             }
         }
         var recognized: [(line: PageTranslationLayout.Line, confidence: Float)] = []

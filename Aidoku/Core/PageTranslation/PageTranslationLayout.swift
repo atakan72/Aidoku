@@ -594,6 +594,27 @@ extension PageTranslationLayout {
         If a line of a bubble is missing from its OCR text, translate it with the rest of the bubble.\n\n
         """
 
+    /// Splits a recognized line, given as its words, where its words aren't on one line: Vision sometimes reads
+    /// lettering next to a bubble's first line as part of it, e.g. a sound effect above it in larger letters.
+    static func splitLine(words: [Line]) -> [Line] {
+        func isOnSameLine(_ first: Line, _ second: Line) -> Bool {
+            let height = min(first.rect.height, second.rect.height)
+            let overlap = min(first.rect.maxY, second.rect.maxY) - max(first.rect.minY, second.rect.minY)
+            return max(first.rect.height, second.rect.height) <= 1.8 * height && overlap >= 0.5 * height
+        }
+        var runs: [[Line]] = []
+        for word in words {
+            if let last = runs.last?.last, isOnSameLine(last, word) {
+                runs[runs.count - 1].append(word)
+            } else {
+                runs.append([word])
+            }
+        }
+        return runs.map { run in
+            Line(text: run.map(\.text).joined(separator: " "), rect: run.dropFirst().reduce(run[0].rect) { $0.union($1.rect) })
+        }
+    }
+
     /// Whether a recognized line can be lettering: not speed lines, drips or hatching read as "IIl1|" or "/!",
     /// nor a line far too wide for its number of characters, nor a scanlation watermark with a web address.
     /// A lone "I" can be a line of a narrow bubble, see `keptLines`.

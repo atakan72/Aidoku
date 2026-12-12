@@ -960,3 +960,28 @@ extension PageTranslationLayoutTests {
         #expect(prompt.contains("Hund => Köter\n"))
     }
 }
+
+// MARK: - Recognition
+
+extension PageTranslationLayoutTests {
+
+    @Test("A line is split where its words aren't on one line, like a larger sound effect above a bubble's first line")
+    func splitLine() {
+        func word(_ text: String, _ rect: CGRect) -> Layout.Line {
+            Layout.Line(text: text, rect: rect)
+        }
+        let words = [
+            word("PFFT", CGRect(x: 405, y: 415, width: 140, height: 60)),
+            word("OH,", CGRect(x: 478, y: 515, width: 60, height: 30)),
+            word("YOUR", CGRect(x: 548, y: 516, width: 100, height: 30)),
+            word("MAJESTY!", CGRect(x: 658, y: 514, width: 150, height: 31))
+        ]
+        #expect(Layout.splitLine(words: words) == [
+            words[0],
+            word("OH, YOUR MAJESTY!", CGRect(x: 478, y: 514, width: 330, height: 32))
+        ])
+        // italic or uneven lettering stays one line
+        let slanted = [word("YES,", CGRect(x: 0, y: 0, width: 60, height: 30)), word("MY", CGRect(x: 70, y: 6, width: 40, height: 28))]
+        #expect(Layout.splitLine(words: slanted).count == 1)
+    }
+}
