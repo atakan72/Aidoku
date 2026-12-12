@@ -2,6 +2,9 @@ name: Build and upload nightly ipa
 
 on: [push, workflow_dispatch]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: xcode-27
@@ -32,3 +35,25 @@ jobs:
           name: Aidoku-iOS_nightly-${{ steps.commitinfo.outputs.sha_short }}.ipa
           path: Aidoku-iOS_nightly-${{ steps.commitinfo.outputs.sha_short }}.ipa
           if-no-files-found: error
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          IPA: Aidoku-iOS_nightly-${{ steps.commitinfo.outputs.sha_short }}.ipa
+        run: |
+          command -v gh > /dev/null || brew install gh
+          BRANCH=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/[^A-Za-z0-9-]/-/g' | cut -c1-40)
+          TAG="build-$BRANCH-$GITHUB_RUN_NUMBER"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" build/Aidoku.xcarchive/Products/Applications/Aidoku.app/Info.plist)
+          TITLE="$BRANCH $VERSION (${GITHUB_SHA::7})"
+          NOTES=$(git log -1 --format=%s "$GITHUB_SHA")
+          gh release create "$TAG" "$IPA" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --prerelease
+
+          # keep only the 3 newest builds of this branch
+          gh release list --limit 1000 --json tagName --jq '.[].tagName' \
+            | grep -E "^build-$BRANCH-[0-9]+$" \
+            | awk -F- '{ print $NF, $0 }' | sort -k1,1nr | cut -d' ' -f2 \
+            | tail -n +4 \
+            | while read -r OLD_TAG; do
+                gh release delete "$OLD_TAG" --cleanup-tag -y
+              done
