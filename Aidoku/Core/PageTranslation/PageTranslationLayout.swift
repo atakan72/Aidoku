@@ -549,17 +549,20 @@ enum PageTranslationLayout {
     }
 
     /// The areas the translations can use: a block with an empty translation (translated together with another one,
-    /// see `parseNumberedLines`) gives its area to the closest translated block before it, or else after it, if it's near.
+    /// see `parseNumberedLines`) gives its area to the closest translated block before it, or else after it,
+    /// if it's near and lettered alike (not a large sound effect next to a bubble).
     static func translationAreas(blocks: [Block], translations: [String]) -> [CGRect] {
         func isEmpty(_ index: Int) -> Bool {
             translations[index].trimmingCharacters(in: .whitespaces).isEmpty
         }
         var areas = blocks.map(\.rect)
         for index in blocks.indices where isEmpty(index) {
-            let distance = 2 * blocks[index].lineHeight
             let neighbors = Array((0..<index).reversed()) + Array((index + 1)..<blocks.count)
+            guard let target = neighbors.first(where: { !isEmpty($0) }) else { continue }
+            let smaller = min(blocks[index].lineHeight, blocks[target].lineHeight)
+            let distance = 2 * smaller
             if
-                let target = neighbors.first(where: { !isEmpty($0) }),
+                max(blocks[index].lineHeight, blocks[target].lineHeight) <= 2 * smaller,
                 areas[target].insetBy(dx: -distance, dy: -distance).intersects(blocks[index].rect)
             {
                 areas[target] = areas[target].union(blocks[index].rect)

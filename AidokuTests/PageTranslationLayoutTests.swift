@@ -626,6 +626,16 @@ extension PageTranslationLayoutTests {
         #expect(!Layout.isLeftOut(1, blocks: blocks, translations: translations, areas: areas))
         #expect(Layout.isLeftOut(3, blocks: blocks, translations: translations, areas: areas))
         #expect(!Layout.isLeftOut(0, blocks: blocks, translations: translations, areas: areas))
+
+        // a large sound effect the model left out below a bubble isn't part of its translation
+        let withEffect = [
+            Layout.Block(text: "YES, MY LIEGE...!", lines: [], rect: CGRect(x: 269, y: 683, width: 372, height: 58), lineHeight: 40, isAllCaps: true),
+            Layout.Block(text: "SPRING", lines: [], rect: CGRect(x: 102, y: 760, width: 432, height: 165), lineHeight: 150, isAllCaps: true)
+        ]
+        let effectTranslations = ["Ja, mein Gebieter...!", ""]
+        let effectAreas = Layout.translationAreas(blocks: withEffect, translations: effectTranslations)
+        #expect(effectAreas[0] == withEffect[0].rect)
+        #expect(Layout.isLeftOut(1, blocks: withEffect, translations: effectTranslations, areas: effectAreas))
     }
 
     @Test("Translations are matched to the texts they repeat, also when the model adds a line for text OCR missed")
