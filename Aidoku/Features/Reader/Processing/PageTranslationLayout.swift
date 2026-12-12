@@ -314,8 +314,9 @@ enum PageTranslationLayout {
                 e.g. "3: SFX: Krach". Never mark text in speech bubbles as SFX, also not stuttering or short exclamations.
                 Mark how the original lettering of a bubble looks, before its translation: "[bold]" for thick, heavy letters, \
                 "[italic]" for slanted letters, "[shout]" for shouting or screaming (big, jagged or shaky letters, \
-                often in a spiky bubble). Combine them if needed, e.g. "4: [shout][italic] Hilfe!", \
-                and leave them out for normal lettering.
+                often in a spiky bubble). Combine them if needed, e.g. "4: [shout][italic] Hilfe!". \
+                Most bubbles have normal lettering: only mark a bubble whose lettering clearly stands out from the other \
+                bubbles of the page, not one that is just set in a bolder comic font.
                 Use the glossary for names and terms that are in it. After the translations, write a line "Glossary:" \
                 followed by new entries for the glossary, one per line: names, places and recurring terms of this page \
                 as "original => translation", and which characters talk to each other formally or informally. \

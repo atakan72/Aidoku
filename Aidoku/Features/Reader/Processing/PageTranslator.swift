@@ -1300,9 +1300,14 @@ extension PageTranslator {
             }
 
             let isLarge = block.lineHeight >= 1.4 * medianLineHeight
+            // heavy lettering the model takes for shouting isn't a shout without an exclamation mark or large letters
+            let isExclaimed = block.text.contains("!")
             let kind: LetteringKind = if erasure.isBox {
                 .narration
-            } else if marks.contains(.shout) || block.text.contains("!") && (isLarge || isPlainBackground && erasure.bubbleArea == nil) {
+            } else if
+                (marks.contains(.shout) && isExclaimed)
+                    || (marks.contains(.shout) || isExclaimed) && (isLarge || isPlainBackground && erasure.bubbleArea == nil)
+            {
                 .shout
             } else {
                 .dialogue
@@ -1655,13 +1660,14 @@ extension PageTranslator {
                 style = FontStyle()
             }
         }
-        if marks.contains(.italic) {
-            style.italicize(slant: 0.2)
-        }
-        /// Heavy lettering as the cloud model marks it, where it's too small to measure or thicker than measured.
-        func bold(_ style: FontStyle) -> FontStyle {
-            guard marks.contains(.bold) else { return style }
+        /// Heavy or slanted lettering as the cloud model marks it, where it's too small to measure:
+        /// the model also marks lettering that only looks heavier than in other bubbles, so measurements come first.
+        func marked(_ style: FontStyle, italic: Bool = true) -> FontStyle {
             var style = style
+            if italic && marks.contains(.italic) {
+                style.italicize(slant: 0.2)
+            }
+            guard marks.contains(.bold) else { return style }
             if style.name == nil {
                 style.weight = style.weight.rawValue < UIFont.Weight.heavy.rawValue ? .heavy : style.weight
             } else if style.name != "Bangers-Regular" { // already heavy, more closes its letters
@@ -1669,7 +1675,7 @@ extension PageTranslator {
             }
             return style
         }
-        let fallback = (bold(style), block.lineHeight * 1.05)
+        let fallback = (marked(style), block.lineHeight * 1.05)
         let window = erasure.window
         guard
             let line = block.lines.max(by: { $0.text.count < $1.text.count }),
@@ -1761,7 +1767,9 @@ extension PageTranslator {
             let difference = original.strokeRatio - best.metrics.strokeRatio
             best.style.extraWeight = min(4, 100 * CGFloat(difference) * CGFloat(best.metrics.height) / renderSize)
         }
-        return (bold(best.style), renderSize * CGFloat(original.height) / CGFloat(best.metrics.height))
+        // strokes of small lettering are too thin to measure their weight
+        let style = original.height >= 16 ? best.style : marked(best.style, italic: false)
+        return (style, renderSize * CGFloat(original.height) / CGFloat(best.metrics.height))
     }
 
     /// Lays out text in the area at about the size of the original lettering, with lines of about equal length.
