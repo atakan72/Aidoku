@@ -618,9 +618,14 @@ extension PageTranslationLayoutTests {
             Layout.Block(text: "A MEAL", lines: [], rect: CGRect(x: 0, y: 70, width: 60, height: 15), lineHeight: 15, isAllCaps: true),
             Layout.Block(text: "FAR", lines: [], rect: CGRect(x: 500, y: 500, width: 60, height: 15), lineHeight: 15, isAllCaps: true)
         ]
-        let areas = Layout.translationAreas(blocks: blocks, translations: ["Hättet Ihr gern eine Mahlzeit?", "", " ", ""])
+        let translations = ["Hättet Ihr gern eine Mahlzeit?", "", " ", ""]
+        let areas = Layout.translationAreas(blocks: blocks, translations: translations)
         #expect(areas[0] == CGRect(x: 0, y: 0, width: 120, height: 85))
         #expect(areas[3] == blocks[3].rect)
+        // translated together with the first block, or left out
+        #expect(!Layout.isLeftOut(1, blocks: blocks, translations: translations, areas: areas))
+        #expect(Layout.isLeftOut(3, blocks: blocks, translations: translations, areas: areas))
+        #expect(!Layout.isLeftOut(0, blocks: blocks, translations: translations, areas: areas))
     }
 
     @Test("Translations are matched to the texts they repeat, also when the model adds a line for text OCR missed")

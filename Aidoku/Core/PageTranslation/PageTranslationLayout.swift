@@ -539,6 +539,15 @@ enum PageTranslationLayout {
         return text
     }
 
+    /// Whether a block's translation is empty but no translated block's area (see `translationAreas`) covers it:
+    /// the model left it out, e.g. a sound effect OCR cut short, so its lettering is better kept than erased.
+    static func isLeftOut(_ index: Int, blocks: [Block], translations: [String], areas: [CGRect]) -> Bool {
+        func isEmpty(_ index: Int) -> Bool {
+            translations[index].trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        return isEmpty(index) && !blocks.indices.contains { $0 != index && !isEmpty($0) && areas[$0].intersects(blocks[index].rect) }
+    }
+
     /// The areas the translations can use: a block with an empty translation (translated together with another one,
     /// see `parseNumberedLines`) gives its area to the closest translated block before it, or else after it, if it's near.
     static func translationAreas(blocks: [Block], translations: [String]) -> [CGRect] {

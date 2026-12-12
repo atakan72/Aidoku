@@ -94,7 +94,10 @@ extension PageTranslator {
             func letters(_ text: String) -> String {
                 text.lowercased().filter(\.isLetter)
             }
-            guard letters(translation) != letters(sourceTexts[index]) else { continue }
+            guard
+                letters(translation) != letters(sourceTexts[index]),
+                !PageTranslationLayout.isLeftOut(index, blocks: blocks, translations: translations, areas: translationAreas)
+            else { continue }
 
             // a tall line of OCR noise in the block doesn't widen the area much
             let padding = min(block.lineHeight, 2 * medianLineHeight) * PageTranslationLayout.erasePadding
