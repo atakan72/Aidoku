@@ -196,47 +196,64 @@ final class PageTranslator {
             !untranslatedPages.contains(key)
         else { return nil }
 
-        await waitForTurn()
-        defer { finishTurn() }
+        // a stored translation is only drawn, which doesn't wait for the pages being recognized and translated
+        let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
+        var stored = await storedPage(page, imageSize: imageSize, context: context)
+        let waits = stored == nil
+        if waits {
+            await waitForTurn()
+        }
+        defer {
+            if waits {
+                finishTurn()
+            }
+        }
         // the page may have been flipped past or translated by another request in the meantime
         guard !Task.isCancelled else { return nil }
         if let cached = cache.object(forKey: key as NSString) {
             return cached
         }
+        if waits {
+            stored = await storedPage(page, imageSize: imageSize, context: context)
+        }
 
         // once started, finish the page even if it's scrolled away or shown again,
         // so the work isn't thrown away and the result is cached for when it's shown
-        let scale = image.scale
-        return await Task {
-            await self.translateUncached(cgImage, scale: scale, key: key, page: page, context: context)
+        return await Task { [stored] in
+            await self.translateUncached(image, key: key, page: page, stored: stored, context: context)
         }.value
     }
 
+    /// The stored translation of a page at the given size, once the batch it's in has ended or is cancelled.
+    private func storedPage(_ page: Page, imageSize: CGSize, context: Context) async -> PageTranslationLayout.StoredPage? {
+        let chapter = page.chapterId
+        guard let manga = context.manga, let storageKey = Self.storageKey(page: page, language: context.target) else { return nil }
+        // pages of a batch that hasn't ended are translated right away instead
+        if submittingChapters.contains(chapter) || batchPages.contains("\(chapter)|\(storageKey)") {
+            await settleBatches(of: chapter, manga: manga)
+        }
+        // the same page may be shown at another size, e.g. when downloaded
+        let stored = await PageTranslationStore.shared.page(manga: manga, chapter: chapter, key: storageKey)
+        return stored?.blocks(imageSize: imageSize) != nil ? stored : nil
+    }
+
     private func translateUncached(
-        _ cgImage: CGImage,
-        scale: CGFloat,
+        _ image: UIImage,
         key: String,
         page: Page,
+        stored: PageTranslationLayout.StoredPage?,
         context: Context
     ) async -> UIImage? {
+        guard let cgImage = image.cgImage else { return nil }
         let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
         let chapter = page.chapterId
         let storageKey = Self.storageKey(page: page, language: context.target)
-        // pages of a batch that hasn't ended are translated right away instead
-        if let manga = context.manga, submittingChapters.contains(chapter) || storageKey.map({ batchPages.contains("\(chapter)|\($0)") }) == true {
-            await settleBatches(of: chapter, manga: manga)
-        }
-        var stored: PageTranslationLayout.StoredPage?
-        if let manga = context.manga, let storageKey {
-            stored = await PageTranslationStore.shared.page(manga: manga, chapter: chapter, key: storageKey)
-        }
 
         let blocks: [PageTranslationLayout.Block]
         let texts: [String]
         let translations: [String]
         // a page recognized without its neighbors isn't stored or cached, so it's recognized again once they're known
         var isComplete = true
-        // the same page may be shown at another size, e.g. when downloaded
         if let stored, let storedBlocks = stored.blocks(imageSize: imageSize) {
             blocks = storedBlocks
             texts = stored.sourceTexts
@@ -284,7 +301,7 @@ final class PageTranslator {
             Self.render(cgImage, blocks: blocks, sourceTexts: texts, translations: translations, locale: locale)
         }.value
         guard let rendered else { return nil }
-        let result = UIImage(cgImage: rendered, scale: scale, orientation: .up)
+        let result = UIImage(cgImage: rendered, scale: image.scale, orientation: .up)
 
         // not cached if the reader shows another chapter or reading mode meanwhile
         if isComplete, context == self.context {
@@ -311,6 +328,13 @@ final class PageTranslator {
                 progress = (index, pages.count)
                 guard let image = await Self.loadImage(of: page, source: source, pageStore: pageStore) else { continue }
                 guard !Task.isCancelled else { return }
+                // stored translations are drawn when shown, without waiting, so they don't push the shown pages out of the cache
+                if
+                    let cgImage = image.cgImage,
+                    await storedPage(page, imageSize: CGSize(width: cgImage.width, height: cgImage.height), context: context) != nil
+                {
+                    continue
+                }
                 _ = await translate(image, page: page)
             }
             progress = nil
