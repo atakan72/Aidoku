@@ -175,14 +175,12 @@ extension PageTranslator {
             }
 
             let isLarge = block.lineHeight >= 1.4 * medianLineHeight
-            // heavy lettering the model takes for shouting isn't a shout without an exclamation mark or large letters
+            // heavy lettering the model takes for shouting isn't a shout without an exclamation mark or large letters,
+            // nor is an exclaimed line in a bubble open to the page's margin
             let isExclaimed = block.text.contains("!")
             let kind: LetteringKind = if erasure.isBox {
                 .narration
-            } else if
-                (marks.contains(.shout) && isExclaimed)
-                    || (marks.contains(.shout) || isExclaimed) && (isLarge || isPlainBackground && erasure.bubbleArea == nil)
-            {
+            } else if (marks.contains(.shout) && isExclaimed) || (marks.contains(.shout) || isExclaimed) && isLarge {
                 .shout
             } else {
                 .dialogue
