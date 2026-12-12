@@ -12,11 +12,18 @@ import ZIPFoundation
 extension PageTranslator {
     /// What was recognized and translated on a reported page, to check where its translation went wrong.
     private struct Report: Encodable {
+        struct Line: Encodable {
+            var text: String
+            var rect: [Int]
+        }
+
         struct Bubble: Encodable {
             var text: String
             var translation: String
             /// x, y, width and height in pixels of the original page.
             var rect: [Int]
+            /// The recognized lines, to see how lettering was grouped.
+            var lines: [Line]
         }
 
         var appVersion: String
@@ -59,12 +66,16 @@ extension PageTranslator {
             let stored = await PageTranslationStore.shared.page(manga: manga, chapter: page.chapterId, key: key),
             let blocks = stored.blocks(imageSize: CGSize(width: cgImage.width, height: cgImage.height))
         {
+            func pixels(_ rect: CGRect) -> [Int] {
+                let rect = rect.integral
+                return [Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)]
+            }
             bubbles = blocks.indices.map { index in
-                let rect = blocks[index].rect.integral
-                return Report.Bubble(
+                Report.Bubble(
                     text: stored.sourceTexts[index],
                     translation: stored.translations[index],
-                    rect: [Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)]
+                    rect: pixels(blocks[index].rect),
+                    lines: blocks[index].lines.map { Report.Line(text: $0.text, rect: pixels($0.rect)) }
                 )
             }
         }
