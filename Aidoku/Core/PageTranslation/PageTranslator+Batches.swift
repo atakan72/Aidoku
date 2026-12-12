@@ -10,10 +10,11 @@ import Foundation
 
 @available(iOS 18.0, *)
 extension PageTranslator {
-    /// Translates a downloaded chapter as a batch.
-    /// Downloads are sent one after another, so many finished downloads don't recognize all their pages at once.
+    /// Translates a downloaded chapter, as a batch or else page by page right away.
+    /// Downloads are translated one after another, so many finished downloads don't recognize all their pages at once.
     func translateDownload(_ download: Download) async {
-        guard canTranslateAsBatch else { return }
+        let asBatch = AppSettings.reader.translateDownloadsAsBatches.get() && canTranslateAsBatch
+        guard asBatch || canTranslateInBackground else { return }
         // of a chapter downloaded from several scanlators, only the first is translated
         let chapter = download.chapter
         if chapter.chapterNumber != nil || chapter.volumeNumber != nil {
@@ -24,7 +25,7 @@ extension PageTranslator {
         let task = Task {
             await previous?.value
             let pages = await Self.pages(of: download.chapter, manga: download.manga, source: nil)
-            await submitBatch(pages, manga: download.manga, chapter: download.chapter, source: nil)
+            await translateChapter(pages, manga: download.manga, chapter: download.chapter, source: nil, asBatch: asBatch)
         }
         downloadTask = task
         await task.value
@@ -37,18 +38,21 @@ extension PageTranslator {
         submissionTask?.cancel()
         submissionTask = Task {
             let pages = await Self.pages(of: chapter, manga: manga, source: source)
-            await submitBatch(pages, manga: manga, chapter: chapter, source: source)
+            await translateChapter(pages, manga: manga, chapter: chapter, source: source, asBatch: true)
         }
     }
 
     /// Whether pages can be translated with a Claude Message Batch now, which costs half as much and is usually done within an hour.
-    private var canTranslateAsBatch: Bool {
-        let apiKey = Self.apiKey
-        return !apiKey.isEmpty
-            && CloudTranslation.Provider(apiKey: apiKey).hasBatches
+    /// Whether chapters can be translated with the cloud model while not being read.
+    private var canTranslateInBackground: Bool {
+        !Self.apiKey.isEmpty
             && !isApiKeyInvalid
             && !Self.isOverMonthlyLimit
             && (!AppSettings.reader.translateAheadOnlyOnWifi.get() || Reachability.getConnectionType() == .wifi)
+    }
+
+    private var canTranslateAsBatch: Bool {
+        canTranslateInBackground && CloudTranslation.Provider(apiKey: Self.apiKey).hasBatches
     }
 
     /// The pages of a chapter like the reader gets them: downloaded, or else from the source.
@@ -68,13 +72,14 @@ extension PageTranslator {
         return pages.map { $0.toOld(sourceId: manga.sourceKey, chapterId: chapter.key, language: chapter.language) }
     }
 
-    /// Recognizes the text of the pages that aren't translated or waiting for a batch yet, and sends them as a batch.
-    /// The translations are stored for when the chapter is read.
-    private func submitBatch(
+    /// Recognizes the text of the pages that aren't translated or waiting for a batch yet, and sends them as a batch,
+    /// or else translates each page right away. The translations are stored for when the chapter is read.
+    private func translateChapter(
         _ pages: [Page],
         manga runnerManga: AidokuRunner.Manga,
         chapter runnerChapter: AidokuRunner.Chapter,
-        source: AidokuRunner.Source?
+        source: AidokuRunner.Source?,
+        asBatch: Bool
     ) async {
         let apiKey = Self.apiKey
         let context = context
@@ -92,7 +97,6 @@ extension PageTranslator {
         let store = PageTranslationStore.shared
         let stored = await store.pages(manga: manga, chapter: chapter)
         let waiting = Set(await store.batches().filter { $0.manga == manga && $0.chapter == chapter }.flatMap(\.pages.keys))
-        let glossary = await self.glossary(manga: manga, language: target)
         let instructions = PageTranslationLayout.languageModelInstructions(
             source: language.languageCode?.identifier ?? "en",
             target: context.targetCode,
@@ -106,7 +110,7 @@ extension PageTranslator {
         var recognizedPages: [String: PageTranslationLayout.StoredPage] = [:]
         for page in pages where page.type == .imagePage && !page.isTextPage {
             // the reader was closed, or the chapter is read now and translated right away
-            if Task.isCancelled || readChapters.contains(chapter) {
+            if Task.isCancelled || readChapters.contains(chapter) || !asBatch && !canTranslateInBackground {
                 break
             }
             guard
@@ -128,18 +132,27 @@ extension PageTranslator {
             )
             let texts = blocks.map(\.sourceText)
             guard !blocks.isEmpty, !Self.isWritten(in: target, texts) else { continue }
-            requests.append((key, CloudTranslation.PageRequest(
+            let request = CloudTranslation.PageRequest(
                 model: model,
                 instructions: instructions,
-                prompt: PageTranslationLayout.cloudImageNote
-                    + PageTranslationLayout.languageModelPrompt(texts: texts, context: [], glossary: glossary),
+                prompt: PageTranslationLayout.cloudImageNote + PageTranslationLayout.languageModelPrompt(
+                    texts: texts,
+                    context: [],
+                    glossary: await self.glossary(manga: manga, language: target)
+                ),
                 jpegImage: await Self.jpegData(for: cgImage)
-            )))
+            )
             let imageSize = CGSize(width: cgImage.width, height: cgImage.height)
-            recognizedPages[key] = .init(blocks: blocks, sourceTexts: texts, translations: [], imageSize: imageSize)
+            let recognized = PageTranslationLayout.StoredPage(blocks: blocks, sourceTexts: texts, translations: [], imageSize: imageSize)
+            recognizedPages[key] = recognized
+            if asBatch {
+                requests.append((key, request))
+            } else if let translated = await translated(recognized, request: request, apiKey: apiKey, manga: manga, language: target) {
+                await store.save(translated, key: key, manga: manga, chapter: chapter)
+            }
         }
         await pageStore.removeAll()
-        guard !requests.isEmpty, !Task.isCancelled, !readChapters.contains(chapter) else { return }
+        guard asBatch, !requests.isEmpty, !Task.isCancelled, !readChapters.contains(chapter) else { return }
 
         do {
             let id = try await CloudTranslation.submitBatch(requests, apiKey: apiKey)
@@ -158,6 +171,27 @@ extension PageTranslator {
         } catch {
             handle(error, apiKey: apiKey)
         }
+    }
+
+    /// A recognized page translated with the cloud model right away; the new glossary entries are added.
+    private func translated(
+        _ page: PageTranslationLayout.StoredPage,
+        request: CloudTranslation.PageRequest,
+        apiKey: String,
+        manga: MangaIdentifier,
+        language: Locale.Language
+    ) async -> PageTranslationLayout.StoredPage? {
+        guard let answer = await translate(request, apiKey: apiKey) else { return nil }
+        if let cost = answer.cost {
+            Self.record(cost: cost)
+        }
+        let split = PageTranslationLayout.splitGlossary(answer.text)
+        await addToGlossary(split.glossary, manga: manga, language: language)
+        var page = page
+        // bubbles the model skipped keep their text
+        let parsed = PageTranslationLayout.parseAlignedLines(split.translations, texts: page.sourceTexts)
+        page.translations = zip(parsed, page.sourceTexts).map { $0 ?? $1 }
+        return page
     }
 
     /// Stores the translations of ended batches, checking every minute while there are batches and the app is open.

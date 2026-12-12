@@ -14,6 +14,7 @@ struct ReaderSettings: Sendable {
             translationLanguage,
             translateChapterAhead,
             translateDownloads,
+            translateDownloadsAsBatches,
             translateChaptersAsBatches,
             translateAheadOnlyOnWifi,
             translationEditing,
@@ -40,8 +41,10 @@ struct ReaderSettings: Sendable {
     // the language to translate pages into (empty: the app's language)
     let translationLanguage = SettingsKey<String>("Reader.translationLanguage", default: "")
     let translateChapterAhead = SettingsKey<Bool>("Reader.translateChapterAhead", default: false)
-    // translates downloaded chapters with the Claude Message Batches API, at half the price
+    // translates downloaded chapters with the cloud model
     let translateDownloads = SettingsKey<Bool>("Reader.translateDownloads", default: false)
+    // with the Claude Message Batches API, at half the price, instead of each page right away
+    let translateDownloadsAsBatches = SettingsKey<Bool>("Reader.translateDownloadsAsBatches", default: true)
     // translates the next chapter (and the current one, if not translated right away) with Message Batches while reading
     let translateChaptersAsBatches = SettingsKey<Bool>("Reader.translateChaptersAsBatches", default: false)
     let translateAheadOnlyOnWifi = SettingsKey<Bool>("Reader.translateAheadOnlyOnWifi", default: true)

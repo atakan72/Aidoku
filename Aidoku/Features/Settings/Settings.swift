@@ -760,6 +760,12 @@ extension Settings {
                         value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_DOWNLOADS_TEXT")))
                     ),
                     .init(
+                        key: AppSettings.reader.translateDownloadsAsBatches.key,
+                        title: NSLocalizedString("TRANSLATE_DOWNLOADS_AS_BATCHES"),
+                        requires: AppSettings.reader.translateDownloads.key,
+                        value: .toggle(.init(subtitle: NSLocalizedString("TRANSLATE_DOWNLOADS_AS_BATCHES_TEXT")))
+                    ),
+                    .init(
                         key: AppSettings.reader.translateChaptersAsBatches.key,
                         title: NSLocalizedString("TRANSLATE_CHAPTERS_AS_BATCHES"),
                         requires: AppSettings.reader.translatePages.key,

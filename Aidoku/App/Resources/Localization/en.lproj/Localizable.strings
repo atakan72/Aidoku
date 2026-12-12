@@ -578,7 +578,9 @@
 "TRANSLATE_WHOLE_CHAPTER" = "Translate Whole Chapter";
 "TRANSLATE_WHOLE_CHAPTER_TEXT" = "Right away while reading, so every page is ready when you turn to it. Normal price.";
 "TRANSLATE_DOWNLOADS" = "Translate Downloads";
-"TRANSLATE_DOWNLOADS_TEXT" = "As a batch with a Claude API key: half the price, but it can take up to an hour (rarely longer).";
+"TRANSLATE_DOWNLOADS_TEXT" = "With an API key, downloaded chapters are translated in the background, so they're ready when you read them.";
+"TRANSLATE_DOWNLOADS_AS_BATCHES" = "Translate Downloads as Batches";
+"TRANSLATE_DOWNLOADS_AS_BATCHES_TEXT" = "With a Claude API key: half the price, but it can take up to an hour (rarely longer). Otherwise each page is translated right after the download.";
 "TRANSLATE_CHAPTERS_AS_BATCHES" = "Translate Chapters as Batches";
 "TRANSLATE_CHAPTERS_AS_BATCHES_TEXT" = "With a Claude API key, the next chapter is translated as a batch while you read, without downloading it: half the price, but it can take up to an hour. If you open it before that, its pages are translated right away.";
 "ONLY_ON_WIFI" = "Only on Wi-Fi";

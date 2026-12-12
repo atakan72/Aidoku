@@ -60,7 +60,7 @@ extension PageTranslator {
     }
 
     /// Sends a page to the cloud model, and once more when it's busy, after the time it asks for.
-    private func translate(_ page: CloudTranslation.PageRequest, apiKey: String) async -> CloudTranslation.Answer? {
+    func translate(_ page: CloudTranslation.PageRequest, apiKey: String) async -> CloudTranslation.Answer? {
         do {
             return try await CloudTranslation.translate(page, apiKey: apiKey)
         } catch CloudTranslation.CloudTranslationError.rateLimited(let retryAfter) {
