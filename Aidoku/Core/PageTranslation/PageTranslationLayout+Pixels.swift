@@ -416,16 +416,13 @@ extension PageTranslationLayout {
     /// as well as outlines and highlights in another color. Nil without ink.
     static func inkColor(_ colors: [RGB], background: RGB) -> RGB? {
         guard !colors.isEmpty else { return nil }
-        func distance(_ color: RGB) -> Int {
-            abs(Int(color.0) - Int(background.0)) + abs(Int(color.1) - Int(background.1)) + abs(Int(color.2) - Int(background.2))
-        }
         // colors in steps of 32, of which the most common one is the fill, or the one standing out more
         func bucket(_ color: RGB) -> Int {
             (Int(color.0) / 32) << 16 | (Int(color.1) / 32) << 8 | Int(color.2) / 32
         }
         let buckets = Dictionary(grouping: colors, by: bucket)
         guard let fill = buckets.values.max(by: { first, second in
-            first.count != second.count ? first.count < second.count : distance(first[0]) < distance(second[0])
+            first.count != second.count ? first.count < second.count : distance(first[0], background) < distance(second[0], background)
         }) else { return nil }
         // also from similar colors just across a step
         let mean = (
@@ -437,17 +434,19 @@ extension PageTranslationLayout {
         return (median(core.map(\.0)), median(core.map(\.1)), median(core.map(\.2)))
     }
 
-    /// Lettering that glows: strokes surrounded by a band of another color, which lies between them and the background.
-    struct Glow {
+    /// Lettering in two colors: strokes surrounded by a band of another color, which lies between them and the background.
+    struct Band {
         var stroke: RGB
         var color: RGB
         /// The average width of the band in pixels.
         var width: CGFloat
+        /// Whether it's a glow, wider than an outline and fading out.
+        var isGlow: Bool
     }
 
-    /// The glow around lettering, if its ink has a second color besides the strokes that is several pixels wide
-    /// (unlike anti-aliased edges or thin outlines) and touches the background much more than the strokes. Nil without one.
-    static func glow(_ ink: [Bool], width: Int, height: Int, background: RGB, color: (Int) -> RGB) -> Glow? {
+    /// The band around lettering, if its ink has a second color besides the strokes that touches the background much more
+    /// than the strokes: a glow several pixels wide, or a black or white outline, not anti-aliased edges. Nil without one.
+    static func band(_ ink: [Bool], width: Int, height: Int, background: RGB, color: (Int) -> RGB) -> Band? {
         let indices = ink.indices.filter { ink[$0] }
         let colors = indices.map(color)
         guard
@@ -479,20 +478,39 @@ extension PageTranslationLayout {
         let band = firstIsStroke ? secondMask : firstMask
         let bandCount = count(band)
         let strokeCount = count(stroke)
+        let strokeColor = firstIsStroke ? first : second
+        let bandColor = firstIsStroke ? second : first
         // a glow is a large part of the ink, and most of it isn't right next to the strokes
         let nearStroke = dilate(stroke, width: width, height: height, radius: 1)
-        guard
-            bandCount * 5 >= indices.count,
-            strokeCount * 10 >= indices.count,
-            ink.indices.filter({ band[$0] && !nearStroke[$0] }).count * 2 >= bandCount
-        else { return nil }
+        let isGlow = ink.indices.filter { band[$0] && !nearStroke[$0] }.count * 2 >= bandCount
+        // an outline is black or white and stands out from the strokes, unlike their anti-aliased edges
+        func isExtreme(_ value: UInt8) -> Bool {
+            value <= 60 || value >= 200
+        }
+        let isOutline = [bandColor.0, bandColor.1, bandColor.2].allSatisfy(isExtreme)
+            && max(bandColor.0, bandColor.1, bandColor.2) - min(bandColor.0, bandColor.1, bandColor.2) <= 40
+            && !isBlend(bandColor, of: strokeColor, background)
+            && distance(bandColor, strokeColor) >= 240
+        guard bandCount * 5 >= indices.count, strokeCount * 10 >= indices.count, isGlow || isOutline else { return nil }
         let notStroke = stroke.map { !$0 }
         let strokeEdge = ink.indices.filter { stroke[$0] && touches($0, notStroke) }.count
-        return Glow(
-            stroke: firstIsStroke ? first : second,
-            color: firstIsStroke ? second : first,
-            width: CGFloat(bandCount) / CGFloat(max(1, strokeEdge))
-        )
+        return Band(stroke: strokeColor, color: bandColor, width: CGFloat(bandCount) / CGFloat(max(1, strokeEdge)), isGlow: isGlow)
+    }
+
+    /// The sum of the differences of the color components.
+    static func distance(_ color: RGB, _ other: RGB) -> Int {
+        abs(Int(color.0) - Int(other.0)) + abs(Int(color.1) - Int(other.1)) + abs(Int(color.2) - Int(other.2))
+    }
+
+    /// Whether a color is a mix of two others, like the anti-aliased edge of lettering between it and the background.
+    static func isBlend(_ color: RGB, of first: RGB, _ second: RGB) -> Bool {
+        (0...20).contains { step in
+            let share = Double(step) / 20
+            func mix(_ value: UInt8, _ other: UInt8) -> UInt8 {
+                UInt8((Double(value) * (1 - share) + Double(other) * share).rounded())
+            }
+            return isSimilar(color, (mix(first.0, second.0), mix(first.1, second.1), mix(first.2, second.2)))
+        }
     }
 
     /// Where lettering changes from the color of its first lines to that of its last ones, as a fraction of its lines,

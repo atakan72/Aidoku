@@ -574,34 +574,40 @@ import Testing
 
 extension PageTranslationLayoutTests {
 
-    @Test("A glow is a wide band around the strokes, anti-aliased edges aren't")
-    func glow() throws {
+    @Test("A band around the strokes is a glow if it's wide or an outline if black or white, anti-aliased edges are neither")
+    func band() throws {
         let white: Layout.RGB = (255, 255, 255)
         let width = 30
         let height = 30
-        // a vertical stroke 4 px wide, with a band 4 px wide on both sides
-        func pixel(_ index: Int, band: Int, bandColor: Layout.RGB) -> Layout.RGB {
-            let x = index % width
-            let y = index / width
-            guard (5...24).contains(y) else { return white }
-            if (13...16).contains(x) {
-                return (70, 20, 80)
+        // a vertical stroke 4 px wide, with a band on both sides
+        func band(stroke: Layout.RGB, band: Int, bandColor: Layout.RGB, background: Layout.RGB = white) -> Layout.Band? {
+            let colors = (0..<width * height).map { index -> Layout.RGB in
+                let x = index % width
+                guard (5...24).contains(index / width) else { return background }
+                if (13...16).contains(x) {
+                    return stroke
+                }
+                return (13 - band..<13).contains(x) || (17..<17 + band).contains(x) ? bandColor : background
             }
-            return (13 - band..<13).contains(x) || (17..<17 + band).contains(x) ? bandColor : white
+            let ink = colors.map { !Layout.isSimilar($0, background) }
+            return Layout.band(ink, width: width, height: height, background: background) { colors[$0] }
         }
-        func glow(band: Int, bandColor: Layout.RGB) -> Layout.Glow? {
-            let colors = (0..<width * height).map { pixel($0, band: band, bandColor: bandColor) }
-            let ink = colors.map { !Layout.isSimilar($0, white) }
-            return Layout.glow(ink, width: width, height: height, background: white) { colors[$0] }
-        }
-        let found = try #require(glow(band: 4, bandColor: (200, 150, 230)))
-        #expect([found.stroke.0, found.stroke.1, found.stroke.2] == [70, 20, 80])
-        #expect([found.color.0, found.color.1, found.color.2] == [200, 150, 230])
-        #expect(abs(found.width - 4) < 0.5)
-        // gray anti-aliasing 1 px wide
-        #expect(glow(band: 1, bandColor: (160, 140, 165)) == nil)
-        // one color
-        #expect(glow(band: 0, bandColor: white) == nil)
+        let purple: Layout.RGB = (70, 20, 80)
+        let glow = try #require(band(stroke: purple, band: 4, bandColor: (200, 150, 230)))
+        #expect([glow.stroke.0, glow.stroke.1, glow.stroke.2] == [70, 20, 80])
+        #expect([glow.color.0, glow.color.1, glow.color.2] == [200, 150, 230])
+        #expect(abs(glow.width - 4) < 0.5)
+        #expect(glow.isGlow)
+
+        // white lettering with a black outline on a light background
+        let outline = try #require(band(stroke: white, band: 1, bandColor: (10, 10, 10), background: (200, 180, 230)))
+        #expect([outline.stroke.0, outline.color.0] == [255, 10])
+        #expect(!outline.isGlow)
+
+        // gray anti-aliasing 1 px wide, and one color
+        #expect(band(stroke: purple, band: 1, bandColor: (160, 140, 165)) == nil)
+        #expect(band(stroke: (0, 0, 0), band: 1, bandColor: (128, 128, 128)) == nil)
+        #expect(band(stroke: purple, band: 0, bandColor: white) == nil)
     }
 
     @Test("A translation that includes the next blocks gets their area if they're close")
@@ -615,6 +621,26 @@ extension PageTranslationLayoutTests {
         let areas = Layout.translationAreas(blocks: blocks, translations: ["Hättet Ihr gern eine Mahlzeit?", "", " ", ""])
         #expect(areas[0] == CGRect(x: 0, y: 0, width: 120, height: 85))
         #expect(areas[3] == blocks[3].rect)
+    }
+
+    @Test("Translations are matched to the texts they repeat, also when the model adds a line for text OCR missed")
+    func alignedLines() {
+        let texts = ["MIX YOUR INGREDIENTS WELL.", "SQUELCH", "STIR", "STIR IT AROUND", "WITH SOME MAGIC,", "BAM"]
+        let output = """
+            1: MIX YOUR INGREDIENTS WELL. => Vermisch deine Zutaten gut.
+            2: WHAM => SFX: Wumms
+            3: SQUELCH => SFX: Schmatz
+            4: STIR => SFX: Rühr
+            5: STIR IT AROUND => Rühr es um
+            6: WITH SOME MAGIC, =>
+            """
+        #expect(Layout.parseAlignedLines(output, texts: texts) == [
+            "Vermisch deine Zutaten gut.", "SFX: Schmatz", "SFX: Rühr", "Rühr es um", "", nil
+        ])
+        // lines without the original stay on their number, OCR mistakes still match
+        #expect(Layout.parseAlignedLines("1: Hallo\n2: \"DlNG\" => SFX: Pling", texts: ["HELLO", "DING"]) == ["Hallo", "SFX: Pling"])
+        #expect(Layout.isSameText("SHOULDN'T SAY THAT", "SHOULDNT SAY THAT"))
+        #expect(!Layout.isSameText("WHAM", "SQUELCH"))
     }
 
     @Test("Glossary entries are split from the translations and merged by term")
@@ -647,6 +673,8 @@ extension PageTranslationLayoutTests {
         let prompt = Layout.languageModelPrompt(texts: ["HI"], context: [], glossary: ["Hiro => Hiro"])
         #expect(prompt.hasPrefix("Glossary of this comic:\nHiro => Hiro\n\n"))
         #expect(Layout.languageModelInstructions(source: "en", target: "de", extras: true).contains("Glossary:"))
+        #expect(Layout.languageModelInstructions(source: "en", target: "de", extras: true).contains("1: Yeah, yeah. => Jaja."))
+        #expect(Layout.languageModelInstructions(source: "en", target: "de").contains("1: Jaja."))
         #expect(!Layout.languageModelInstructions(source: "en", target: "de").contains("Glossary:"))
     }
 

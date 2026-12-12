@@ -75,7 +75,8 @@ extension PageTranslator {
                 guard
                     isTranslatedHere,
                     !translation.isEmpty,
-                    translation.caseInsensitiveCompare(sourceTexts[index]) != .orderedSame
+                    // also where the model only fixed an OCR mistake
+                    !PageTranslationLayout.isSameText(translation, sourceTexts[index], allowsPart: false)
                 else { continue }
                 let fontSize = PageTranslationLayout.minimumFontSize(imageWidth: bounds.width) * 1.2
                 let width = max(block.rect.width, bounds.width / 4)
@@ -187,17 +188,21 @@ extension PageTranslator {
             } else {
                 .dialogue
             }
-            let color = PageTranslationLayout.textColor(inkColor: erasure.inkColor, background: background)
+            // lettering with an outline or glow of its own stands out by it
+            let color = erasure.band?.stroke ?? PageTranslationLayout.textColor(inkColor: erasure.inkColor, background: background)
             let bottomColor = erasure.bottomInkColor.map { PageTranslationLayout.textColor(inkColor: $0, background: background) }
             let translatedText = block.isAllCaps ? translation.uppercased(with: locale) : translation
             let match = matchFont(block: block, erasure: erasure, kind: kind, marks: marks, text: translatedText)
+            func uiColor(_ color: PageTranslationLayout.RGB) -> UIColor {
+                UIColor(red: CGFloat(color.0) / 255, green: CGFloat(color.1) / 255, blue: CGFloat(color.2) / 255, alpha: 1)
+            }
             let (text, laidOutRect, attributes) = layOutText(
                 translatedText,
                 in: layoutArea,
                 style: match.style,
                 fontSizes: min(PageTranslationLayout.minimumFontSize(imageWidth: bounds.width), match.fontSize)...match.fontSize,
                 locale: locale,
-                color: UIColor(red: CGFloat(color.0) / 255, green: CGFloat(color.1) / 255, blue: CGFloat(color.2) / 255, alpha: 1)
+                color: uiColor(color)
             )
             // on the page, also for lettering cut by its edge
             let textRect = CGRect(
@@ -206,29 +211,23 @@ extension PageTranslator {
                 width: laidOutRect.width,
                 height: laidOutRect.height
             )
-            // on artwork, an outline keeps the text readable where it covers more than the erased area
-            let outline = PageTranslationLayout.textColor(inkColor: nil, background: color)
+            // on artwork, an outline keeps the text readable where it covers more than the erased area,
+            // and lettering with an outline of its own keeps its color
+            let outline: PageTranslationLayout.RGB? = if let band = erasure.band, !band.isGlow {
+                band.color
+            } else if plainErasure != nil || isTexture {
+                nil
+            } else {
+                PageTranslationLayout.textColor(inkColor: nil, background: color)
+            }
             texts.append(.init(
                 text: text as NSString,
                 rect: textRect,
                 attributes: attributes,
-                outline: plainErasure != nil || isTexture ? nil : UIColor(
-                    red: CGFloat(outline.0) / 255,
-                    green: CGFloat(outline.1) / 255,
-                    blue: CGFloat(outline.2) / 255,
-                    alpha: 1
-                ),
-                bottomColor: bottomColor.map { UIColor(red: CGFloat($0.0) / 255, green: CGFloat($0.1) / 255, blue: CGFloat($0.2) / 255, alpha: 1) },
+                outline: outline.map(uiColor),
+                bottomColor: bottomColor.map(uiColor),
                 bottomColorStart: erasure.bottomInkStart,
-                glow: erasure.glow.map { glow in
-                    let color = UIColor(
-                        red: CGFloat(glow.color.0) / 255,
-                        green: CGFloat(glow.color.1) / 255,
-                        blue: CGFloat(glow.color.2) / 255,
-                        alpha: 1
-                    )
-                    return (color, glow.width)
-                }
+                glow: erasure.band.flatMap { $0.isGlow ? (uiColor($0.color), $0.width) : nil }
             ))
         }
 

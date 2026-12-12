@@ -44,8 +44,8 @@ extension PageTranslator {
         var bottomInkColor: PageTranslationLayout.RGB?
         /// Where the lines of lettering in two colors change to `bottomInkColor`, as a fraction of its lines, nil if it's shaded gradually.
         var bottomInkStart: CGFloat?
-        /// A glow around the lettering.
-        var glow: PageTranslationLayout.Glow?
+        /// A glow or outline around the lettering.
+        var band: PageTranslationLayout.Band?
         /// The inside of the speech bubble around the text, if there's one.
         var bubbleArea: CGRect?
         /// Whether the bubble is a rectangle, i.e. a narration box.
@@ -163,8 +163,8 @@ extension PageTranslator {
                 !isBackground($0)
             }
         }
-        let glow = PageTranslationLayout.glow(ink, width: width, height: height, background: background, color: color)
-        let lettering = glow.map { InkColors(top: $0.stroke) }
+        let band = PageTranslationLayout.band(ink, width: width, height: height, background: background, color: color)
+        let lettering = band.map { InkColors(top: $0.stroke) }
             ?? Self.inkColors(ink, block: block, window: window, background: background, color: color)
         PageTranslationLayout.eraseLettering(
             ink: ink,
@@ -172,7 +172,7 @@ extension PageTranslator {
             seedRect: seedRect,
             region: region,
             // also the faint outside of a glow
-            radius: max(1, Int((block.lineHeight * 0.08).rounded())) + Int((glow?.width ?? 0).rounded()),
+            radius: max(1, Int((block.lineHeight * 0.08).rounded())) + Int((band.flatMap { $0.isGlow ? $0.width : nil } ?? 0).rounded()),
             isInk: { !isBackground($0) },
             isFaint: { !PageTranslationLayout.isSimilar(color($0), background, tolerance: PageTranslationLayout.colorTolerance / 3) },
             erase: { mask in
@@ -217,7 +217,7 @@ extension PageTranslator {
             inkColor: lettering.top,
             bottomInkColor: lettering.bottom,
             bottomInkStart: lettering.bottomStart,
-            glow: glow,
+            band: band,
             bubbleArea: bubbleArea,
             isBox: isBox
         )
@@ -288,7 +288,9 @@ extension PageTranslator {
             )
             return Erasure(window: window, ink: ink, inkColor: nil)
         }
-        let lettering = Self.inkColors(ink, block: block, window: window, background: background, color: color)
+        let band = PageTranslationLayout.band(ink, width: width, height: height, background: background, color: color)
+        let lettering = band.map { InkColors(top: $0.stroke) }
+            ?? Self.inkColors(ink, block: block, window: window, background: background, color: color)
         PageTranslationLayout.eraseLettering(
             ink: ink,
             size: (width, height),
@@ -314,7 +316,8 @@ extension PageTranslator {
             ink: ink,
             inkColor: lettering.top,
             bottomInkColor: lettering.bottom,
-            bottomInkStart: lettering.bottomStart
+            bottomInkStart: lettering.bottomStart,
+            band: band
         )
     }
 }
