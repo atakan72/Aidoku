@@ -8,6 +8,7 @@
 import AidokuRunner
 import CoreText
 import FoundationModels
+import NaturalLanguage
 import Nuke
 import SwiftUI
 import Translation
@@ -60,6 +61,8 @@ final class PageTranslator {
     private var batchPages: Set<String> = []
     private var submittingChapters: Set<String> = []
     private var chaptersShowingOriginals: Set<String> = []
+    // pages whose lettering is already in the app's language, so they aren't recognized again
+    private var untranslatedPages: Set<String> = []
 
     // translation requests are handed to the session provided by `PageTranslationSessionView`
     private var requests: AsyncStream<Request>.Continuation?
@@ -88,6 +91,7 @@ final class PageTranslator {
         let isContinuous = readingMode == .webtoon || readingMode == .continuous
         if source != self.source || rightToLeft != self.rightToLeft || isContinuous != self.isContinuous {
             cache.removeAllObjects()
+            untranslatedPages.removeAll()
         }
         if manga != self.manga {
             glossary = PageTranslationStore.glossary(manga: manga)
@@ -139,7 +143,12 @@ final class PageTranslator {
         if let cached = cache.object(forKey: key as NSString) {
             return cached
         }
-        guard image.imageOrientation == .up, let cgImage = image.cgImage, sourceCode != targetCode else { return nil }
+        guard
+            image.imageOrientation == .up,
+            let cgImage = image.cgImage,
+            sourceCode != targetCode,
+            !untranslatedPages.contains(key)
+        else { return nil }
 
         await waitForTurn()
         defer { finishTurn() }
@@ -204,6 +213,11 @@ final class PageTranslator {
             guard !blocks.isEmpty else { return nil }
 
             texts = blocks.map(\.sourceText)
+            // chapters without a language (or of sources with several) are taken as English, but may be in the app's language
+            guard !Self.isWritten(in: target, texts) else {
+                untranslatedPages.insert(key)
+                return nil
+            }
             guard let result = await translate(texts, image: cgImage) else { return nil }
             translations = result
             if isComplete, let manga, let storageKey {
@@ -643,6 +657,20 @@ extension PageTranslator {
         return PageTranslationLayout.readingOrder(blocks, rightToLeft: rightToLeft)
     }
 
+    /// Whether recognized text is clearly in the given language, like a page that doesn't need translating.
+    /// Little text (e.g. a few sound effects) can't tell, and counts as not in the language.
+    private nonisolated static func isWritten(in language: Locale.Language, _ texts: [String]) -> Bool {
+        let text = texts.joined(separator: "\n")
+        guard text.filter(\.isLetter).count >= 20 else { return false }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        guard
+            let dominant = recognizer.dominantLanguage,
+            Locale.Language(identifier: dominant.rawValue).languageCode == language.languageCode
+        else { return false }
+        return (recognizer.languageHypotheses(withMaximum: 1)[dominant] ?? 0) >= 0.7
+    }
+
     /// The image with up to half its width of the images above and below it, scaled to its width like in the reader,
     /// and the height of the part above.
     private nonisolated static func stitched(_ image: CGImage, previous: CGImage?, next: CGImage?) -> (image: CGImage, top: Int) {
@@ -794,7 +822,7 @@ extension PageTranslator {
             let jpegImage = await Task.detached {
                 Self.jpegData(for: cgImage)
             }.value
-            guard !blocks.isEmpty, let request = PageTranslationLayout.cloudRequest(
+            guard !blocks.isEmpty, !Self.isWritten(in: target, texts), let request = PageTranslationLayout.cloudRequest(
                 apiKey: apiKey,
                 model: model,
                 instructions: instructions,
