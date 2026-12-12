@@ -325,7 +325,7 @@
 "TRANSLATE_DOWNLOADS" = "Downloads übersetzen";
 "TRANSLATE_DOWNLOADS_TEXT" = "Als Batch mit einem Claude-API-Schlüssel: halber Preis, kann aber bis zu einer Stunde dauern (selten länger).";
 "TRANSLATE_CHAPTERS_AS_BATCHES" = "Kapitel als Batch übersetzen";
-"TRANSLATE_CHAPTERS_AS_BATCHES_TEXT" = "Mit einem Claude-API-Schlüssel wird das nächste Kapitel schon beim Lesen als Batch übersetzt, ohne Download: halber Preis, kann aber bis zu einer Stunde dauern. Ohne „Ganzes Kapitel übersetzen“ auch das aktuelle Kapitel, mit den Originalseiten, bis es fertig ist.";
+"TRANSLATE_CHAPTERS_AS_BATCHES_TEXT" = "Mit einem Claude-API-Schlüssel wird das nächste Kapitel schon beim Lesen als Batch übersetzt, ohne Download: halber Preis, kann aber bis zu einer Stunde dauern. Öffnest du es vorher, werden seine Seiten sofort übersetzt.";
 "ONLY_ON_WIFI" = "Nur mit WLAN";
 "TRANSLATING_CHAPTER" = "Kapitel wird übersetzt: %1$ld von %2$ld Seiten";
 "CLEAR_PAGE_TRANSLATIONS" = "Gespeicherte Übersetzungen löschen";
@@ -339,6 +339,7 @@
 "CLOUD_TRANSLATION" = "Cloud-Übersetzung";
 "CLOUD_TRANSLATION_TEXT" = "Mit einem API-Schlüssel von Claude oder OpenRouter werden die Seitenbilder und ihr Text an diesen Dienst geschickt, was deutlich bessere Übersetzungen ergibt. Die Kosten werden deinem API-Konto berechnet.";
 "TRANSLATION_API_KEY_PLACEHOLDER" = "Claude oder OpenRouter";
+"TRANSLATION_API_KEY_INVALID" = "Der API-Schlüssel wurde abgelehnt, daher werden die Seiten auf diesem Gerät übersetzt.";
 "TRANSLATION_QUALITY" = "Qualität";
 "TRANSLATION_QUALITY_FAST" = "Schnell und günstig";
 "TRANSLATION_QUALITY_BEST" = "Beste";
