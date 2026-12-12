@@ -297,29 +297,25 @@ enum PageTranslationLayout {
 
             """
         if source == "en" && target == "de" {
-            instructions += """
-
-                Example input:
-                1: Yeah, yeah.
-                2: Make sure you eat
-                3: everything, okay?
-                4: What the hell are you doing?!
-                Example output:
-                1: Jaja.
-                2: Sieh zu, dass du
-                3: alles aufisst, ja?
-                4: Was zum Teufel machst du da?!
-
-                """
+            let example = [
+                ("Yeah, yeah.", "Jaja."),
+                ("Make sure you eat", "Sieh zu, dass du"),
+                ("everything, okay?", "alles aufisst, ja?"),
+                ("What the hell are you doing?!", "Was zum Teufel machst du da?!")
+            ]
+            let input = example.enumerated().map { "\($0 + 1): \($1.0)" }
+            let output = example.enumerated().map { "\($0 + 1): " + (extras ? "\($1.0) => " : "") + $1.1 }
+            instructions += "\nExample input:\n" + input.joined(separator: "\n")
+                + "\nExample output:\n" + output.joined(separator: "\n") + "\n"
         }
         if extras {
             instructions += """
 
                 Put "SFX: " before the translation of sound effects drawn into the artwork (like "BANG" or "DOKI DOKI"), \
-                e.g. "3: SFX: Krach". Never mark text in speech bubbles as SFX, also not stuttering or short exclamations.
+                e.g. "3: CRASH => SFX: Krach". Never mark text in speech bubbles as SFX, also not stuttering or short exclamations.
                 Mark how the original lettering of a bubble looks, before its translation: "[bold]" for thick, heavy letters, \
                 "[italic]" for slanted letters, "[shout]" for shouting or screaming (big, jagged or shaky letters, \
-                often in a spiky bubble). Combine them if needed, e.g. "4: [shout][italic] Hilfe!". \
+                often in a spiky bubble). Combine them if needed, e.g. "4: HELP! => [shout][italic] Hilfe!". \
                 Most bubbles have normal lettering: only mark a bubble whose lettering clearly stands out from the other \
                 bubbles of the page, not one that is just set in a bolder comic font.
                 Use the glossary for names and terms that are in it. After the translations, write a line "Glossary:" \
@@ -329,11 +325,24 @@ enum PageTranslationLayout {
 
                 """
         }
-        instructions += """
+        // with the original text, translations of a page can be matched to their numbers when the model adds or skips one
+        instructions += extras ? """
+
+            Answer only with the translations, one line per number in the format "1: original => translation": \
+            the text of the number as it is on the page, with OCR mistakes fixed, then " => " and its translation. \
+            Only the numbered texts get a line: never add one for text in the image without a number \
+            (e.g. a sound effect OCR missed), and never skip a number. \
+            OCR sometimes splits the lines of one bubble into several numbers. If you translate such a number \
+            together with the one before it, write nothing after its arrow, e.g. "3: WITH SOME MAGIC =>". \
+
+            """ : """
 
             Answer only with the translations, one line per number in the same format ("1: ..."). \
             OCR sometimes splits the lines of one bubble into several numbers. If you translate such a number \
             together with the one before it, write it with nothing after the colon, e.g. "3:". \
+
+            """
+        instructions += """
             Only do this within the same speech bubble; never put the translation of one bubble on another bubble's number. \
             If a number isn't lettering (OCR noise from the artwork, a watermark, scanlator credits, a page number), \
             write it unchanged. Short exclamations and questions in bubbles are lettering, translate them. \
@@ -398,6 +407,65 @@ enum PageTranslationLayout {
             }
         }
         return (0..<count).map { results[$0 + 1] }
+    }
+
+    /// Parses "1: original => translation" lines, putting each translation on the number of the text it repeats:
+    /// the model sometimes adds a line for text in the image that OCR missed, or skips one, which shifts the following ones.
+    /// A translation whose original isn't one of the texts near its number is left out, a line without an original stays.
+    static func parseAlignedLines(_ output: String, texts: [String]) -> [String?] {
+        let lines = parseNumberedLines(output, count: texts.count)
+        var results = [String?](repeating: nil, count: texts.count)
+        func unquoted(_ text: Substring) -> String {
+            text.trimmingCharacters(in: .whitespaces)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\"„“”"))
+                .trimmingCharacters(in: .whitespaces)
+        }
+        for (number, line) in lines.enumerated() {
+            guard let line else { continue }
+            guard let arrow = line.range(of: "=>") else {
+                if results[number] == nil {
+                    results[number] = line
+                }
+                continue
+            }
+            let original = unquoted(line[..<arrow.lowerBound])
+            // the closest number whose text it is, from where it was written, or else whose text it contains or is part of
+            let candidates = [0, -1, 1, -2, 2, -3, 3].map { number + $0 }.filter { texts.indices.contains($0) && results[$0] == nil }
+            let index = candidates.first { isSameText(original, texts[$0], allowsPart: false) }
+                ?? candidates.first { isSameText(original, texts[$0]) }
+            if let index {
+                results[index] = unquoted(line[arrow.upperBound...])
+            }
+        }
+        return results
+    }
+
+    /// Whether two texts are the same apart from case, punctuation, a few OCR mistakes, or one containing the other
+    /// (the lines of a bubble that OCR split up).
+    static func isSameText(_ text: String, _ other: String, allowsPart: Bool = true) -> Bool {
+        func characters(_ text: String) -> [Character] {
+            Array(text.lowercased().filter { $0.isLetter || $0.isNumber })
+        }
+        let first = characters(text)
+        let second = characters(other)
+        guard !first.isEmpty, !second.isEmpty else { return first.isEmpty && second.isEmpty }
+        if
+            allowsPart,
+            min(first.count, second.count) >= 4,
+            String(first).contains(String(second)) || String(second).contains(String(first))
+        {
+            return true
+        }
+        // edit distance, row by row
+        var previous = Array(0...second.count)
+        for (row, character) in first.enumerated() {
+            var current = [row + 1]
+            for (column, otherCharacter) in second.enumerated() {
+                current.append(min(previous[column + 1] + 1, current[column] + 1, previous[column] + (character == otherCharacter ? 0 : 1)))
+            }
+            previous = current
+        }
+        return previous[second.count] * 3 <= max(first.count, second.count)
     }
 
     /// Splits model output into the numbered translations and the new glossary entries after a "Glossary:" line.

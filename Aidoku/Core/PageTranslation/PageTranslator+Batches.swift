@@ -251,7 +251,7 @@ extension PageTranslator {
             let split = PageTranslationLayout.splitGlossary(answer.text)
             glossary += split.glossary
             // bubbles the model skipped keep their text
-            let parsed = PageTranslationLayout.parseNumberedLines(split.translations, count: page.sourceTexts.count)
+            let parsed = PageTranslationLayout.parseAlignedLines(split.translations, texts: page.sourceTexts)
             page.translations = zip(parsed, page.sourceTexts).map { $0 ?? $1 }
             pages[id] = page
         }

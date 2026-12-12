@@ -52,7 +52,7 @@ extension PageTranslator {
             await addToGlossary(split.glossary, manga: manga, language: context.target)
         }
         return await completed(
-            PageTranslationLayout.parseNumberedLines(split.translations, count: texts.count),
+            PageTranslationLayout.parseAlignedLines(split.translations, texts: texts),
             texts: texts,
             output: answer.text,
             context: context
