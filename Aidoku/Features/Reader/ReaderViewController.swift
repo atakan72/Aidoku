@@ -650,7 +650,31 @@ extension ReaderViewController {
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: NSLocalizedString("OK"), style: .cancel))
+        // e.g. a captcha the source asks to verify in its settings, which can be done right here
+        for (setting, login) in source?.webLoginSettings ?? [] {
+            alert.addAction(UIAlertAction(title: setting.title, style: .default) { [weak self] _ in
+                self?.showSourceVerification(setting: setting, login: login)
+            })
+        }
         present(alert, animated: true)
+    }
+
+    /// Shows the web view of a source's web login setting, and loads the chapter again once it's closed.
+    private func showSourceVerification(setting: Setting, login: LoginSetting) {
+        guard let source else { return }
+        var isDismissed = false
+        let controller = UIHostingController(rootView: ReaderSourceVerificationView(
+            source: source,
+            setting: setting,
+            login: login
+        ) { [weak self] in
+            guard !isDismissed, let self else { return }
+            isDismissed = true
+            self.dismiss(animated: true)
+            self.activityIndicator.startAnimating()
+            self.loadCurrentChapter()
+        })
+        present(controller, animated: true)
     }
 
     @objc func openReaderSettings() {
