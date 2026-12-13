@@ -18,9 +18,8 @@ extension PageTranslator {
         presenter: UIViewController,
         setImage: @escaping @MainActor (UIImage) -> Void
     ) -> UIMenu? {
-        // split pages are cut from the translated page
-        guard page.image == nil, context.sourceCode != context.targetCode else { return nil }
-        guard let original = objc_getAssociatedObject(image, &Self.originalKey) as? UIImage else {
+        guard context.sourceCode != context.targetCode else { return nil }
+        guard let original = image.pageTranslationOriginal else {
             let translateAction = UIAction(title: NSLocalizedString("SHOW_TRANSLATION"), image: UIImage(systemName: "translate")) { _ in
                 Task {
                     if let translated = await self.translate(image, page: page) {

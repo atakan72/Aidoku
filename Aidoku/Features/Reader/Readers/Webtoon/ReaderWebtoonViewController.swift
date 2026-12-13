@@ -518,7 +518,11 @@ extension ReaderWebtoonViewController: UIContextMenuInteractionDelegate {
                     image: image,
                     point: CGPoint(x: location.x / view.bounds.width, y: location.y / view.bounds.height),
                     presenter: self,
-                    setImage: { node.imageNode.image = $0 }
+                    setImage: { version in
+                        // not if the page was reloaded or scrolled away while it was translated
+                        guard node.imageNode.image === image else { return }
+                        node.showPageImageVersion(version)
+                    }
                 )
             {
                 children.append(menu)

@@ -489,16 +489,24 @@ extension ReaderPageView {
     @available(iOS 18.0, *)
     private func translatePageImage() {
         translationTask?.cancel()
-        // split pages are cut from the already translated page
-        guard let image = imageView.image, let page = currentPage, page.image == nil else { return }
+        // also the halves of a split wide page, which are cut from the original right away
+        guard let image = imageView.image, let page = currentPage else { return }
         translationTask = Task { [weak self] in
             guard
                 let translated = await PageTranslator.shared.translate(image, page: page),
                 let self,
                 self.imageView.image === image
             else { return }
-            self.imageView.image = translated
+            self.showPageImageVersion(translated)
         }
+    }
+
+    /// Shows another version of the page image, its translation or original, with Live Text for it
+    /// and the dictionary overlays only on the original.
+    func showPageImageVersion(_ image: UIImage) {
+        imageView.image = image
+        startLiveTextAnalysis()
+        renderDictionaryOverlaysIfNeeded()
     }
 }
 
@@ -604,7 +612,9 @@ extension ReaderPageView {
             AppSettings.dictionary.enable.get(),
             AppSettings.dictionary.textOverlayMode.get(),
             let textRecognizer,
-            let image = imageView.image
+            let image = imageView.image,
+            // the text was recognized in the original, not a translation shown instead
+            image.pageTranslationOriginal == nil
         else {
             return
         }

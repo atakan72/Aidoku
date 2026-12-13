@@ -524,8 +524,22 @@ extension ReaderWebtoonPageNode {
                 let self,
                 self.imageNode.image === image
             else { return }
-            self.imageNode.image = translated
+            self.showPageImageVersion(translated)
         }
+    }
+
+    /// Shows another version of the page image, its translation or original, with Live Text for it
+    /// and the dictionary overlays only on the original.
+    func showPageImageVersion(_ image: UIImage) {
+        imageNode.image = image
+        liveTextAnalysisTask?.cancel()
+        liveTextAnalysisTask = nil
+        if #available(iOS 16.0, *), imageNode.imageAnalaysisInteraction != nil {
+            Task { @MainActor in
+                await analyzeLiveText()
+            }
+        }
+        renderDictionaryOverlaysIfNeeded()
     }
 
     private func loadText(_ text: String) {
@@ -543,9 +557,12 @@ extension ReaderWebtoonPageNode {
 
         if let image {
             progressNode.isHidden = true
-            imageNode.image = image
-            if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
-                translateDisplayedImage(image)
+            // this runs again when the page becomes visible, which keeps the version of the image that's shown (its translation)
+            if imageNode.image !== image && imageNode.image?.pageTranslationOriginal !== image {
+                imageNode.image = image
+                if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
+                    translateDisplayedImage(image)
+                }
             }
 
             Task { @MainActor in
@@ -605,7 +622,8 @@ extension ReaderWebtoonPageNode {
     private func analyzeLiveText() async {
         guard
             #available(iOS 16.0, *),
-            let image,
+            // the shown version of the image, e.g. its translation
+            let image = imageNode.image ?? image,
             (image.cgImage?.height ?? Int(image.size.height * image.scale)) <= 8192
         else {
             return
@@ -721,7 +739,9 @@ extension ReaderWebtoonPageNode {
             AppSettings.dictionary.textOverlayMode.get(),
             let textRecognizer,
             let image,
-            let imageView = imageNode.imageView
+            let imageView = imageNode.imageView,
+            // the text was recognized in the original, not a translation shown instead
+            imageNode.image?.pageTranslationOriginal == nil
         else {
             return
         }

@@ -48,8 +48,6 @@ final class PageTranslator {
     @ObservationIgnored private var lastGlossary: Glossary?
 
     let cache = NSCache<NSString, UIImage>()
-    // the originals of translated images are attached to them, for showing them from the context menu
-    static var originalKey: UInt8 = 0
 
     // pages are translated one at a time, newest request first, so fast page flips don't pile up work
     @ObservationIgnored private var isTranslating = false
@@ -177,9 +175,7 @@ final class PageTranslator {
     /// Returns the translated page, or nil if it couldn't be translated (the original should be shown).
     func translate(_ image: UIImage, page: Page) async -> UIImage? {
         let translated = await translatedImage(image, page: page)
-        if let translated {
-            objc_setAssociatedObject(translated, &Self.originalKey, image, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        }
+        translated?.pageTranslationOriginal = image
         return translated
     }
 
@@ -335,6 +331,8 @@ final class PageTranslator {
         else { return }
         aheadTask = Task {
             for (index, page) in pages.enumerated() {
+                // a stopped task doesn't show its progress anymore, it may have been replaced by one for another chapter
+                guard !Task.isCancelled else { return }
                 progress = (index, pages.count)
                 guard let image = await Self.loadImage(of: page, source: source, pageStore: pageStore) else { continue }
                 guard !Task.isCancelled else { return }
@@ -347,7 +345,9 @@ final class PageTranslator {
                 }
                 _ = await translate(image, page: page)
             }
-            progress = nil
+            if !Task.isCancelled {
+                progress = nil
+            }
         }
     }
 
@@ -581,5 +581,16 @@ extension PageTranslator {
         pendingRequests.removeAll()
         cache.removeAllObjects()
         recentTranslations.removeAll()
+    }
+}
+
+extension UIImage {
+    // only its address is used, as the key of the associated object; it's never read or written
+    nonisolated(unsafe) private static var pageTranslationOriginalKey: UInt8 = 0
+
+    /// The original of a translated page image, attached to it for showing it again.
+    var pageTranslationOriginal: UIImage? {
+        get { objc_getAssociatedObject(self, &Self.pageTranslationOriginalKey) as? UIImage }
+        set { objc_setAssociatedObject(self, &Self.pageTranslationOriginalKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
     }
 }
