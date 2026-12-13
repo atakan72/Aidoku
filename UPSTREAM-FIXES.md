@@ -1,0 +1,124 @@
+# Upstream-Fixes für Aidoku (Skitty)
+
+Jeder Fix hat einen eigenen Branch im Fork `atakan72/Aidoku`, frisch von Upstream `main` (`d30cb17`).
+Ablauf: in der Nightly testen → hier abhaken → PR über den Compare-Link öffnen (geht auch am Handy im Browser).
+Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews überschwemmt wird.
+
+| # | Fix | Branch | Review | Getestet | PR |
+|---|-----|--------|--------|----------|----|
+| 1 | #1162 Lücken-Modus springt auf Seite 1 | `fix-webtoon-gap-page` | ✅ | ☐ | ☐ |
+| 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ☐ | ☐ |
+| 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | läuft | ☐ | ☐ |
+| 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | läuft | ☐ | ☐ |
+
+Fix 3 sollte nach Fix 2 kommen (gleiche Ecke im Reader).
+
+---
+
+## 1. #1162: Seitenzahl springt in der Lücke auf Seite 1
+
+**Testen (Nightly):**
+1. Kapitel öffnen, Lesemodus „Fortlaufend mit Lücken“ (continuous with gaps).
+2. Langsam scrollen, sodass die schwarze Lücke zwischen zwei Seiten in der Bildschirmmitte ist.
+3. Erwartet: Die Seitenanzeige bleibt auf der Seite darüber (z. B. 15), nicht „1“.
+4. Gegenprobe: Modus „Webtoon“ (ohne Lücken) verhält sich wie vorher. Schieberegler zeigt beim Ziehen keine „1“ mehr.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-webtoon-gap-page
+
+**PR-Titel:** `fix(reader): don't jump to page 1 in the gap between pages`
+
+**PR-Text:**
+```
+Fixes #1162
+
+In the continuous with gaps mode, the point in the middle of the screen can land in the 15pt gap between two pages. `indexPathForItem` returns nil there, which fell back to row 0, so the page counter showed page 1. With infinite scrolling, the same nil also made the reader think it had moved to the previous chapter.
+
+When the point is in a gap, it now looks up the page right above it (the gap is scaled with the zoom). Webtoon mode has no gap, so nothing changes there.
+```
+
+---
+
+## 2. #809: Absturz, wenn ein Kapitel nicht lädt
+
+**Ursache:** Lädt ein Kapitel nicht, behielt der Seiten-Reader die Seiten des vorherigen Kapitels, während `viewModel.pages` leer war. Im Doppelseiten-Layout (Standard „auto“ im Querformat/iPad) baute das Umblättern dann den ungültigen Bereich `actualPage...0` → Absturz. Nebenbei wurde das fehlgeschlagene Kapitel als gelesen markiert.
+
+**Testen (Nightly):** Am einfachsten mit einer Quelle, die gerade nicht erreichbar ist (oder Flugmodus bei einem nicht heruntergeladenen Kapitel).
+1. Lesemodus Seiten (links→rechts oder rechts→links), Seitenlayout „Doppelseite“ oder iPad/Handy quer.
+2. Ein Kapitel öffnen, das lädt. Dann über die Kapitelliste im Reader ein Kapitel wählen, das **nicht** lädt.
+3. Fehlermeldung bestätigen, dann wischen und den Schieberegler benutzen.
+4. Erwartet: kein Absturz. Der Reader zeigt die Übergangsseiten („Weiter: …“), darüber kommt man zum nächsten/vorherigen Kapitel.
+5. Das fehlgeschlagene Kapitel ist danach **nicht** als gelesen markiert.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-reader-failed-chapter-crash
+
+**PR-Titel:** `fix(reader): show the transition pages when a chapter fails to load`
+
+**PR-Text:**
+```
+Fixes #809
+
+When a chapter failed to load, the paged reader kept the previous chapter's page controllers while `viewModel.pages` was empty. Turning the page or using the slider in the double page layout then built the range `actualPage...0` and crashed. The failed chapter also got marked as read, since `totalPages` was 0.
+
+The reader now handles zero pages (the old todo): it shows only the transition pages of the failed chapter, so you can still move to the previous or next chapter. Reusing the adjacent chapter's pages is skipped when either chapter has no pages, and a chapter with no pages isn't marked as completed.
+
+Most of the diff in `loadChapter` is re-indentation from removing the empty check (hiding whitespace makes it easier to read).
+```
+
+---
+
+## 3. Falsche Seiten nach Kapitelwechsel + Einstellungsänderung (kein Issue)
+
+**Ursache:** `ReaderPagedViewModel.loadPages` hat die Seiten des alten Kapitels unter dem **neuen** Kapitel zwischengespeichert (`preloadedChapter = chapter` statt `self.chapter`). Seit 2022 so drin.
+
+**Testen (Nightly):**
+1. Kapitel A öffnen (Seiten- oder Webtoon-Modus).
+2. Über die Kapitelliste im Reader zu einem weiter entfernten Kapitel X wechseln (nicht das direkt nächste).
+3. Eine Reader-Einstellung ändern, z. B. „Ränder zuschneiden“ oder Upscaling an/aus, oder den Lesemodus.
+4. Vorher: Der Reader zeigte plötzlich wieder die Seiten von Kapitel A. Erwartet jetzt: Kapitel X bleibt.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-reader-preload-chapter
+
+**PR-Titel:** `fix(reader): cache the previous chapter's pages under the right chapter`
+
+**PR-Text:**
+```
+When switching to a chapter that wasn't preloaded (e.g. from the chapter list), `loadPages` cached the outgoing chapter's pages as `preloadedChapter = chapter`, which is the new chapter. Changing a setting that reloads the chapter afterwards (crop borders, upscaling, reading mode, dictionary, ...) then hit the preloaded branch and showed the previous chapter's pages.
+
+It now caches them under `self.chapter`, the chapter they belong to. Reloading the same chapter behaves as before.
+```
+
+---
+
+## 4. #281: Unscharfe Cover nach Änderung der Spaltenzahl
+
+**Ursache:** Bei Änderung der Spaltenzahl wird nur das Layout neu berechnet. Die Zellen werden größer, die Cover bleiben aber in der alten, kleineren Auflösung heruntergerechnet.
+
+**Testen (Nightly):**
+1. Einstellungen → Darstellung: Spalten im Hochformat auf 5 (oder mehr).
+2. App schließen und neu öffnen, Bibliothek ansehen.
+3. Spalten auf 2 stellen und zurück zur Bibliothek.
+4. Vorher: Cover unscharf. Erwartet jetzt: Cover werden scharf nachgeladen (kurzes Überblenden).
+5. Gegenprobe: Drehen ins Querformat, Suche/Quellen-Ansicht sehen normal aus.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-cover-resolution-row-count
+
+**PR-Titel:** `fix: reload covers at a higher resolution when grid cells get bigger`
+
+**PR-Text:**
+```
+Fixes #281
+
+Covers are downsampled to the cell width when they load. Changing the row count only invalidates the layout, so the cells grow but keep the smaller image, which looks blurry.
+
+The grid cell now remembers the width it downsampled for and reloads the cover when it becomes wider. Shrinking keeps the current image.
+```
+
+---
+
+## Geprüft und zurückgestellt
+
+- #842 (Refresh-Anzeige verdeckt Auswahl-Leiste): nur iOS < 26, nicht testbar.
+- #1164 (Textseiten abgeschnitten): größerer Umbau in zwei Readern, braucht eine Quelle mit gemischten Text-/Bildseiten.
+- #1167, #1160: haben schon PRs von anderen (#1168, #1161). #1093: von Skitty bereits gefixt.
+- #825: laut Skitty nur mit UIKit-Umbau der Manga-Ansicht lösbar.
+- #124 / #168 (MangaUpdates / Kitsu): neue Tracker, brauchen erst Login mit Benutzername/Passwort. Größeres Projekt für später.
