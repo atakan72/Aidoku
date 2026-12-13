@@ -115,6 +115,24 @@ The grid cell now remembers the width it downsampled for and reloads the cover w
 
 ---
 
+## Issues, die Skitty schließen könnte (Triage)
+
+Die Commits wurden im Upstream-Verlauf geprüft.
+
+| Issue | Warum schließbar | Beleg |
+|---|---|---|
+| #1093 Sortierung/Filter nach Backup weg | gefixt | `02abafc`, `e697d09` (seit v0.9.1) |
+| #924 Rote Download-Badges verschwinden | gefixt | `5b54f13` „related to #924“ (v0.8.2), Skitty hat nachgefragt, 9 Monate keine Antwort |
+| #636 Zoom ruckelt auf Übergangsseiten | wahrscheinlich gefixt | `6a121c8`, Melder schrieb „seems to be fixed(?)“ |
+| #401 Tracker-Formular falsch positioniert | keine Rückmeldung | Skitty kann es nicht nachstellen, Rückfrage seit 16 Monaten unbeantwortet |
+
+Ebenfalls auffällig:
+- #1164 überschneidet sich mit #670/#669 (Textseiten im Webtoon-Modus). Nur der Teil zum Seitenmodus ist neu.
+- Bei #716, #677, #242, #353, #319 und #309 lohnt sich eine Bitte um einen erneuten Test, bevor man sie schließt.
+- #685 (Upscaler ignoriert lange Bilder) passiert so absichtlich (`UpscaleProcessor.swift:27`). Das ist eher ein Feature-Wunsch.
+
+---
+
 ## Geprüft und zurückgestellt
 
 - #842 (Refresh-Anzeige verdeckt Auswahl-Leiste): nur iOS < 26, nicht testbar.
