@@ -8,8 +8,8 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 |---|-----|--------|--------|----------|----|
 | 1 | #1162 Lücken-Modus springt auf Seite 1 | `fix-webtoon-gap-page` | ✅ | ☐ | ☐ |
 | 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ☐ | ☐ |
-| 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | läuft | ☐ | ☐ |
-| 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | läuft | ☐ | ☐ |
+| 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | ✅ (2. Runde) | ☐ | ☐ |
+| 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ☐ | ☐ |
 
 Fix 3 sollte nach Fix 2 kommen (gleiche Ecke im Reader).
 
@@ -68,13 +68,15 @@ Most of the diff in `loadChapter` is re-indentation from removing the empty chec
 
 ## 3. Falsche Seiten nach Kapitelwechsel + Einstellungsänderung (kein Issue)
 
-**Ursache:** `ReaderPagedViewModel.loadPages` hat die Seiten des alten Kapitels unter dem **neuen** Kapitel zwischengespeichert (`preloadedChapter = chapter` statt `self.chapter`). Seit 2022 so drin.
+**Ursache:** `ReaderPagedViewModel.loadPages` hat die Seiten des alten Kapitels unter dem **neuen** Kapitel zwischengespeichert (`preloadedChapter = chapter`). Seit 2022 so drin. Außerdem wurde `viewModel.chapter` beim Wechsel in ein vorgeladenes Kapitel nicht aktualisiert, und im Webtoon-Modus blieb nach dem Weiterscrollen ein leerer Cache-Eintrag stehen.
 
 **Testen (Nightly):**
 1. Kapitel A öffnen (Seiten- oder Webtoon-Modus).
 2. Über die Kapitelliste im Reader zu einem weiter entfernten Kapitel X wechseln (nicht das direkt nächste).
 3. Eine Reader-Einstellung ändern, z. B. „Ränder zuschneiden“ oder Upscaling an/aus, oder den Lesemodus.
 4. Vorher: Der Reader zeigte plötzlich wieder die Seiten von Kapitel A. Erwartet jetzt: Kapitel X bleibt.
+5. Webtoon-Modus mit Endlos-Scrollen: ins nächste Kapitel weiterscrollen, dann eine Einstellung ändern. Vorher: leerer Reader. Erwartet jetzt: Kapitel lädt normal.
+6. Gegenprobe: normal ins nächste Kapitel wischen, Einstellung ändern, zurück ins vorige Kapitel wischen → jeweils die richtigen Seiten.
 
 **Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-reader-preload-chapter
 
@@ -84,7 +86,7 @@ Most of the diff in `loadChapter` is re-indentation from removing the empty chec
 ```
 When switching to a chapter that wasn't preloaded (e.g. from the chapter list), `loadPages` cached the outgoing chapter's pages as `preloadedChapter = chapter`, which is the new chapter. Changing a setting that reloads the chapter afterwards (crop borders, upscaling, reading mode, dictionary, ...) then hit the preloaded branch and showed the previous chapter's pages.
 
-It now caches them under `self.chapter`, the chapter they belong to. Reloading the same chapter behaves as before.
+Now `chapter` is set in both branches, so it always matches `pages`, and the outgoing pages are cached under the chapter they belong to (not when the same chapter is reloaded). The webtoon view model also clears `preloadedChapter` together with `preloadedPages` and only keeps image pages, so reloading a chapter you scrolled into no longer shows an empty reader.
 ```
 
 ---
