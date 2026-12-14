@@ -17,15 +17,14 @@ PRs über den Tag verteilt öffnen (siehe Takt unten).
 
 Alle acht sind in der Nightly `feature/page-translation` enthalten (ab build-105).
 
-**Reihenfolge und Takt:** 3 PRs pro Tag, über den Tag verteilt (ein paar Stunden Abstand):
+**Reihenfolge und Takt:** 3–4 PRs pro Tag, morgens bzw. über den Tag verteilt:
 
 | Tag | PRs |
 |---|---|
-| 1 | Fix 1 (#1162) → Fix 5 (Slider) → Fix 2 (#809) |
-| 2 | Fix 3 (Kapitelwechsel) → Fix 4 (#281) → Fix 6 (#808) |
-| 3 | Fix 7 (#1159) → Fix 8 (#411) |
+| 1 | Fix 1 (#1162, 8 Zeilen) → Fix 5 (Slider, 2) → Fix 3 (Kapitelwechsel, 11) → Fix 4 (#281 Cover, 20) |
+| 2 | Fix 2 (#809 Absturz) → Fix 7 (#1159) → Fix 8 (#411) → Fix 6 (#808 Verlauf, der größte) |
 
-Fix 7 und 8 sind mangels Testfall nur geprüft (Review + Build), nicht getestet. Die Triage-Liste unten kann jederzeit an Skitty gehen.
+Tag 1 ist komplett getestet. Fix 7 und 8 sind nur geprüft (kein Testfall). Die Triage-Liste unten kann jederzeit an Skitty gehen.
 
 Bereits offen: #1172 (Übersetzung) und #1173 (Web-Login, noch ohne Kommentare). Alle Fix-Branches lassen sich konfliktfrei mit #1173 zusammenführen.
 
