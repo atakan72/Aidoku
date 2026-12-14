@@ -29,6 +29,12 @@ Fix 7 und 8 sind mangels Testfall nur geprüft (Review + Build), nicht getestet.
 
 Bereits offen: #1172 (Übersetzung) und #1173 (Web-Login, noch ohne Kommentare). Alle Fix-Branches lassen sich konfliktfrei mit #1173 zusammenführen.
 
+### #1173: Web-Login aus dem Reader (nachgebessert, gepusht)
+
+Zwei Commits auf `reader-web-login` (landen automatisch im PR), in der Nightly getestet (build-107/109, Quelle Comix):
+- Nach dem Login bekommt die Quelle die Meldung des Login-Settings (z. B. Comix: `verify`), wie beim Login über die Einstellungen. Vorher kannte die Quelle das neue Cookie erst nach einem Neustart.
+- Das Login-Fenster wird nur einmal geschlossen und das Kapitel nur einmal neu geladen, auch wenn die Quelle den Login mehrmals bestätigt.
+
 ### #1172: kleinerer Bild-Cache (nach Amox' Feedback, gepusht)
 
 Commit `e7f6f7d` auf `page-translation-core` (landet automatisch im PR):
