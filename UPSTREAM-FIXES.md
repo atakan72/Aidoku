@@ -9,11 +9,11 @@ PRs über den Tag verteilt öffnen (siehe Takt unten).
 | 1 | #1162 Lücken-Modus springt auf Seite 1 | `fix-webtoon-gap-page` | ✅ | ✅ | ☐ |
 | 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ✅ | ☐ |
 | 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | ✅ (2. Runde) | ✅ | ☐ |
-| 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ☐ | ☐ |
+| 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ✅ | ☐ |
 | 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ✅ | ☐ |
-| 6 | #808 Verlauf mit älterem Datum landet unter „Heute“ | `fix-history-added-dates` | ✅ (4 Runden) | ☐ | ☐ |
-| 7 | #1159 Heruntergeladene Kapitel: kein Weiter, falsche Sortierung | `fix-downloaded-chapters-order` | ✅ | ☐ | ☐ |
-| 8 | #411 Doppelte AniList-Einträge | `fix-reader-mark-completed-once` | ✅ | ☐ | ☐ |
+| 6 | #808 Verlauf mit älterem Datum landet unter „Heute“ | `fix-history-added-dates` | ✅ (4 Runden) | ✅ | ☐ |
+| 7 | #1159 Heruntergeladene Kapitel: kein Weiter, falsche Sortierung | `fix-downloaded-chapters-order` | ✅ | – (nicht testbar) | ☐ |
+| 8 | #411 Doppelte AniList-Einträge | `fix-reader-mark-completed-once` | ✅ | – (nicht testbar) | ☐ |
 
 Alle acht sind in der Nightly `feature/page-translation` enthalten (ab build-105).
 
@@ -25,7 +25,7 @@ Alle acht sind in der Nightly `feature/page-translation` enthalten (ab build-105
 | 2 | Fix 3 (Kapitelwechsel) → Fix 4 (#281) → Fix 6 (#808) |
 | 3 | Fix 7 (#1159) → Fix 8 (#411) |
 
-Fix 4, 6, 7 und 8 vor dem PR noch in der Nightly testen. Die Triage-Liste unten kann jederzeit an Skitty gehen.
+Fix 7 und 8 sind mangels Testfall nur geprüft (Review + Build), nicht getestet. Die Triage-Liste unten kann jederzeit an Skitty gehen.
 
 Bereits offen: #1172 (Übersetzung) und #1173 (Web-Login, noch ohne Kommentare). Alle Fix-Branches lassen sich konfliktfrei mit #1173 zusammenführen.
 
