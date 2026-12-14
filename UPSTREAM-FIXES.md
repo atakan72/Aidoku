@@ -11,10 +11,11 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 | 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | ✅ (2. Runde) | ✅ | ☐ |
 | 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ☐ | ☐ |
 | 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ✅ | ☐ |
+| 6 | #808 Verlauf mit älterem Datum landet unter „Heute“ | `fix-history-added-dates` | ✅ (4 Runden) | ☐ | ☐ |
 
 Alle fünf sind in der Nightly `feature/page-translation` enthalten.
 
-**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4.
+**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4 → 6.
 Fix 5 passt direkt nach Fix 1 (beides Lücken-Modus), Fix 3 nach Fix 2 (gleiche Ecke im Reader).
 Nicht zwei größere PRs am selben Tag. Die Triage-Liste unten kann jederzeit an Skitty gehen.
 
@@ -159,6 +160,32 @@ The grid cell now remembers the width it downsampled for and reloads the cover w
 In the continuous with gaps mode, the slider worked out the chapter's position and height from the page heights only, without the 15pt gap after each page. So it landed further up the more pages came before, and couldn't reach the end of the chapter.
 
 `getHeightFor` now includes the gap after each page, the same way `prepare()` lays them out. Webtoon mode has no gap, so nothing changes there.
+```
+
+---
+
+## 6. #808: Verlauf mit älterem Datum landet unter „Heute“
+
+**Ursache:** Kommt neuer Verlauf dazu, hat der Verlaufs-Tab einfach die N neuesten Einträge nachgeladen, in der Annahme, neuer Verlauf sei immer „jetzt“. Verlauf mit älterem Datum (Sync von Komga/Kavita/Suwayomi) oder Kapitel, die schon gelesen waren, erzeugten so doppelte Einträge unter „Heute“. Außerdem verrutschte die Seitenzählung, beim Weiterscrollen fehlten dann Einträge. Nach einem Neustart war alles richtig.
+
+**Testen (Nightly):**
+1. Bei einer Manga ein paar Kapitel lesen bzw. als gelesen markieren, dann im Verlaufs-Tab nachsehen (Eintrag mit z. B. „+3“).
+2. In der Manga mehrere Kapitel auswählen, von denen einige schon gelesen sind und einige nicht, und „Als gelesen markieren“.
+3. Vorher: im Verlauf unter „Heute“ doppelte Einträge bzw. eine zu hohe „+N“-Zahl, andere Einträge fehlten beim Runterscrollen. Erwartet jetzt: richtige Zahl, keine Duplikate, App-Neustart ändert nichts mehr.
+4. Mit Komga/Kavita (falls vorhanden): Serie mit Lesefortschritt von gestern zur Bibliothek hinzufügen → Eintrag erscheint unter „Gestern“.
+5. Gegenprobe: Kapitel lesen → steht oben unter „Heute“; Verlauf löschen und Suche funktionieren wie vorher; lange nach unten scrollen lädt weiter.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-history-added-dates
+
+**PR-Titel:** `fix(history): add new history entries under the day they were read`
+
+**PR-Text:**
+```
+Fixes #808
+
+When history was added or updated, the history tab fetched the newest N history rows and appended them, assuming new history is always the newest. History synced from a page tracker has older dates, and `addHistory` also posts chapters that were already read, so the tab added duplicate entries to today and the pagination offset drifted (some entries were skipped when loading more), until the app was restarted.
+
+Now it fetches the history of exactly the posted chapters, replaces their existing entries, and adds them under the day they were read. Entries older than what's loaded are left for the next page, so the offset stays in step with the loaded rows. Loads, fetches and the reset now wait for each other, so they don't overwrite each other's entries.
 ```
 
 ---
