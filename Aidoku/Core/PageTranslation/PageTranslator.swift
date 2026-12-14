@@ -106,7 +106,7 @@ final class PageTranslator {
     }
 
     init() {
-        cache.totalCostLimit = 150 * 1024 * 1024
+        cache.totalCostLimit = 40 * 1024 * 1024
         Task.detached(priority: .background) {
             await PageTranslationStore.shared.removeExpired()
         }
@@ -157,7 +157,9 @@ final class PageTranslator {
         let source = page.imageURL
             ?? page.base64.map { String($0.hashValue) }
             ?? String(ObjectIdentifier(image).hashValue)
-        return "\(language.minimalIdentifier)|\(page.chapterId)|\(page.zipURL ?? "")|\(source)|\(image.size.width)x\(image.size.height)"
+        // in pixels, like the recognized text, since processed images can have another scale at the same size
+        let size = "\(image.size.width * image.scale)x\(image.size.height * image.scale)"
+        return "\(language.minimalIdentifier)|\(page.chapterId)|\(page.zipURL ?? "")|\(source)|\(size)"
     }
 
     /// Key of a page's translation into a language in the stored translations of its chapter,
