@@ -103,7 +103,8 @@ enum PageTranslationLayout {
 
     /// Merges lines that are vertically adjacent and horizontally overlapping into blocks.
     /// Lines on clearly different backgrounds (by line, see `background(of:imageSize:color:)`) are kept apart,
-    /// e.g. a bubble's text and an aside lettered right next to the bubble.
+    /// e.g. a bubble's text and an aside lettered right next to the bubble (with more tolerance if one is mostly
+    /// above the other, like lines in a bubble shaded from top to bottom).
     static func blocks(from lines: [Line], backgrounds: [LineBackground?] = []) -> [Block] {
         func background(_ index: Int) -> LineBackground? {
             backgrounds.indices.contains(index) ? backgrounds[index] : nil
@@ -112,7 +113,10 @@ enum PageTranslationLayout {
         for index in lines.indices.sorted(by: { lines[$0].rect.minY < lines[$1].rect.minY }) {
             let group = groups.lastIndex { group in
                 let last = group[group.count - 1]
-                return belongTogether(lines[last], lines[index]) && !areOnDifferentBackgrounds(background(last), background(index))
+                return belongTogether(lines[last], lines[index])
+                    && !areOnDifferentBackgrounds(
+                        background(last), background(index), isInColumn: isInColumn(lines[last].rect, lines[index].rect)
+                    )
             }
             if let group {
                 groups[group].append(index)
@@ -151,11 +155,16 @@ enum PageTranslationLayout {
     }
 
     /// Whether one of two rects lies mostly above, below or beside the other (at least half of the narrower one, or of
-    /// the lower one), rather than just touching it at a corner.
+    /// the shorter one), rather than just touching it at a corner.
     static func isAligned(_ first: CGRect, _ second: CGRect) -> Bool {
-        let horizontal = min(first.maxX, second.maxX) - max(first.minX, second.minX)
         let vertical = min(first.maxY, second.maxY) - max(first.minY, second.minY)
-        return horizontal >= 0.5 * min(first.width, second.width) || vertical >= 0.5 * min(first.height, second.height)
+        return isInColumn(first, second) || vertical >= 0.5 * min(first.height, second.height)
+    }
+
+    /// Whether one of two rects lies mostly above or below the other (at least half of the narrower one).
+    static func isInColumn(_ first: CGRect, _ second: CGRect) -> Bool {
+        let horizontal = min(first.maxX, second.maxX) - max(first.minX, second.minX)
+        return horizontal >= 0.5 * min(first.width, second.width)
     }
 
     /// Reading order: left to right within a row, otherwise top to bottom.
@@ -897,7 +906,8 @@ extension PageTranslationLayout {
         }
         let backgrounds = (background(closest.0), background(closest.1))
         if overlaps {
-            return !areOnDifferentBackgrounds(backgrounds.0, backgrounds.1)
+            let inColumn = isInColumn(lines[closest.0].rect, lines[closest.1].rect)
+            return !areOnDifferentBackgrounds(backgrounds.0, backgrounds.1, isInColumn: inColumn)
         }
         // a line apart only in a bubble, a flat color around both, and only within a sentence (the upper text doesn't end
         // one, unlike separate bubbles stacked closely, nor does the lower one start with an ellipsis, continuing it)
@@ -946,10 +956,11 @@ extension PageTranslationLayout {
     }
 
     /// Whether two lines are on clearly different backgrounds, one of them flat, like a bubble and the page around it
-    /// (not just shades of a gradient: both flat, they must differ more than when only one is, around an aside on artwork).
-    static func areOnDifferentBackgrounds(_ first: LineBackground?, _ second: LineBackground?) -> Bool {
+    /// (not just shades of a gradient: both flat, they must differ more than when only one is, around an aside on artwork,
+    /// and far more if one is mostly above the other, like lines in a bubble shaded from top to bottom).
+    static func areOnDifferentBackgrounds(_ first: LineBackground?, _ second: LineBackground?, isInColumn: Bool = false) -> Bool {
         guard let first, let second, first.isFlat || second.isFlat else { return false }
-        let tolerance = first.isFlat && second.isFlat ? colorTolerance : colorTolerance / 2
+        let tolerance = isInColumn ? 2 * colorTolerance : first.isFlat && second.isFlat ? colorTolerance : colorTolerance / 2
         return !isSimilar(first.color, second.color, tolerance: tolerance)
     }
 
