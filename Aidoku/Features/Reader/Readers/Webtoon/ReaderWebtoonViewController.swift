@@ -779,10 +779,10 @@ extension ReaderWebtoonViewController {
     private func loadNextChapter(reportsFailure: Bool) {
         guard !loadingNext else { return }
         loadingNext = true
-        Task {
-            let failedChapter = await appendNextChapter()
-            loadingNext = false
-            guard reportsFailure, let failedChapter, failedChapter != failedNextChapter else { return }
+        Task { [weak self] in
+            let failedChapter = await self?.appendNextChapter()
+            self?.loadingNext = false
+            guard let self, reportsFailure, let failedChapter = failedChapter ?? nil, failedChapter != failedNextChapter else { return }
             let isReported = delegate?.nextChapterFailedToLoad { [weak self] in
                 self?.failedNextChapter = nil
                 self?.loadNextChapter(reportsFailure: true)
