@@ -125,36 +125,35 @@ extension HistoryView.ViewModel {
         }
 
         let chapterIds = Set(chapterIds)
-        var refreshingDays = Set<Int>()
-        for (day, entries) in historyData {
-            let remaining = entries.filter { !chapterIds.contains($0.chapterId) }
-            if remaining.count < entries.count {
-                historyData[day] = remaining
-                offset -= entries.count - remaining.count
-                refreshingDays.insert(day)
-            }
-        }
-
-        // history older than the loaded entries is added when loading more
-        let oldestDate: Date? = if loadingState == .complete {
-            .distantPast
-        } else {
-            historyData.values.joined().map(\.date).min()
-        }
-
-        loadTask = Task.detached { [refreshingDays] in
+        loadTask = Task {
             let historyObj = await CoreDataManager.shared.container.performBackgroundTask { @Sendable context in
-                chapterIds.compactMap { chapterId -> HistoryInfo? in
-                    guard
-                        let oldestDate,
-                        let history = CoreDataManager.shared.getHistory(chapterId: chapterId, context: context),
-                        (history.dateRead ?? .distantPast) >= oldestDate
-                    else { return nil }
-                    return HistoryInfo(history)
+                chapterIds.compactMap { chapterId in
+                    CoreDataManager.shared.getHistory(chapterId: chapterId, context: context).map { HistoryInfo($0) }
                 }
             }
-            await self.processHistory(historyObj, refreshingDays: refreshingDays)
-            await self.increaseOffset(by: historyObj.count)
+
+            var refreshingDays = Set<Int>()
+            refreshingDays.formUnion(removeStoredHistory { chapterIds.contains($0.chapterId) })
+
+            guard loadingState != .complete else {
+                await processHistory(historyObj, refreshingDays: refreshingDays)
+                increaseOffset(by: historyObj.count)
+                return false
+            }
+
+            // history older than the loaded entries is added when loading more
+            guard let oldestDate = historyData.values.joined().map(\.date).min() else {
+                await processHistory([], refreshingDays: refreshingDays)
+                return false
+            }
+            var newHistory = historyObj.filter { ($0.dateRead ?? .distantPast) >= oldestDate }
+            if newHistory.contains(where: { ($0.dateRead ?? .distantPast) == oldestDate }) {
+                // entries read at the same time as the oldest one may come before it, so they're all loaded again with the next page
+                refreshingDays.formUnion(removeStoredHistory { $0.date == oldestDate })
+                newHistory.removeAll { ($0.dateRead ?? .distantPast) == oldestDate }
+            }
+            await processHistory(newHistory, refreshingDays: refreshingDays)
+            increaseOffset(by: newHistory.count)
             return false
         }
         _ = await loadTask?.value
@@ -178,7 +177,10 @@ extension HistoryView.ViewModel {
         let completed = await loadTask.value
         // A refresh may have reset pagination while this task was suspended.
         guard generation == historyReloadGeneration else { return }
-        self.loadTask = nil
+        // a history fetch may have started in the meantime
+        if self.loadTask == loadTask {
+            self.loadTask = nil
+        }
 
         loadingState = completed ? .complete : .idle
     }
@@ -255,6 +257,20 @@ extension HistoryView.ViewModel {
             }
         }
         return nil
+    }
+
+    // remove the cached history entries matching a condition without updating the filtered history, returning the modified days
+    private func removeStoredHistory(where shouldRemove: (HistoryEntry) -> Bool) -> Set<Int> {
+        var modifiedDays = Set<Int>()
+        for (day, entries) in historyData {
+            let remaining = entries.filter { !shouldRemove($0) }
+            if remaining.count < entries.count {
+                historyData[day] = remaining
+                offset -= entries.count - remaining.count
+                modifiedDays.insert(day)
+            }
+        }
+        return modifiedDays
     }
 
     // remove all cached history entries for a manga
