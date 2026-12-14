@@ -6,11 +6,11 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 
 | # | Fix | Branch | Review | Getestet | PR |
 |---|-----|--------|--------|----------|----|
-| 1 | #1162 Lücken-Modus springt auf Seite 1 | `fix-webtoon-gap-page` | ✅ | ☐ | ☐ |
-| 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ☐ | ☐ |
-| 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | ✅ (2. Runde) | ☐ | ☐ |
+| 1 | #1162 Lücken-Modus springt auf Seite 1 | `fix-webtoon-gap-page` | ✅ | ✅ | ☐ |
+| 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ✅ | ☐ |
+| 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | ✅ (2. Runde) | ✅ | ☐ |
 | 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ☐ | ☐ |
-| 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ☐ | ☐ |
+| 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ✅ | ☐ |
 
 Alle fünf sind in der Nightly `feature/page-translation` enthalten.
 
@@ -119,7 +119,7 @@ Now `chapter` is set in both branches, so it always matches `pages`, and the out
 **Ursache:** Bei Änderung der Spaltenzahl wird nur das Layout neu berechnet. Die Zellen werden größer, die Cover bleiben aber in der alten, kleineren Auflösung heruntergerechnet.
 
 **Testen (Nightly):**
-1. Einstellungen → Darstellung: Spalten im Hochformat auf 5 (oder mehr).
+1. Einstellungen → Aussehen → oben bei den drei Bildern „Custom“ wählen, dann erscheint „Portrait Rows“. Auf 5 (oder mehr) stellen.
 2. App schließen und neu öffnen, Bibliothek ansehen.
 3. Spalten auf 2 stellen und zurück zur Bibliothek.
 4. Vorher: Cover unscharf. Erwartet jetzt: Cover werden scharf nachgeladen (kurzes Überblenden).
