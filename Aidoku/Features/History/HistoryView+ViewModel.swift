@@ -125,7 +125,7 @@ extension HistoryView.ViewModel {
         }
 
         let chapterIds = Set(chapterIds)
-        loadTask = Task {
+        let task: Task<Bool, Never> = Task {
             let historyObj = await CoreDataManager.shared.container.performBackgroundTask { @Sendable context in
                 chapterIds.compactMap { chapterId in
                     CoreDataManager.shared.getHistory(chapterId: chapterId, context: context).map { HistoryInfo($0) }
@@ -156,7 +156,11 @@ extension HistoryView.ViewModel {
             increaseOffset(by: newHistory.count)
             return false
         }
-        _ = await loadTask?.value
+        loadTask = task
+        _ = await task.value
+        if loadTask == task {
+            loadTask = nil
+        }
     }
 
     // load more history entries (called when scrolling to the bottom)
@@ -166,20 +170,25 @@ extension HistoryView.ViewModel {
         let generation = historyReloadGeneration
         loadingState = .loading
 
-        if loadTask == nil {
-            loadTask = Task.detached { [offset] in
-                let newObjectCount = await self.processHistoryObjects(limit: self.batchSize, offset: offset)
-                await self.increaseOffset(by: newObjectCount)
-                return newObjectCount < self.batchSize // if less than the limit, we reached the end
-            }
+        // wait for a history fetch to finish, since it changes the offset
+        while let loadTask {
+            _ = await loadTask.value
+            if self.loadTask == loadTask { break }
         }
-        guard let loadTask else { return }
-        let completed = await loadTask.value
+        guard generation == historyReloadGeneration else { return }
+
+        let task: Task<Bool, Never> = Task.detached { [offset] in
+            let newObjectCount = await self.processHistoryObjects(limit: self.batchSize, offset: offset)
+            await self.increaseOffset(by: newObjectCount)
+            return newObjectCount < self.batchSize // if less than the limit, we reached the end
+        }
+        loadTask = task
+        let completed = await task.value
         // A refresh may have reset pagination while this task was suspended.
         guard generation == historyReloadGeneration else { return }
         // a history fetch may have started in the meantime
-        if self.loadTask == loadTask {
-            self.loadTask = nil
+        if loadTask == task {
+            loadTask = nil
         }
 
         loadingState = completed ? .complete : .idle
