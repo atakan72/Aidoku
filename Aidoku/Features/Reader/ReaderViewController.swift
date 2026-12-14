@@ -645,7 +645,9 @@ extension ReaderViewController {
         updateTextThemeOverride()
     }
 
-    func showLoadFailAlert() {
+    /// Shows that a chapter failed to load, with the source's web logins (e.g. to solve a captcha), after which
+    /// `retry` is called, or the current chapter is loaded again.
+    func showLoadFailAlert(retry: (() -> Void)? = nil) {
         let alert = UIAlertController(
             title: NSLocalizedString("FAILED_CHAPTER_LOAD"),
             message: NSLocalizedString("FAILED_CHAPTER_LOAD_INFO"),
@@ -655,7 +657,7 @@ extension ReaderViewController {
         // e.g. a captcha the source asks to verify in its settings, which can be done right here
         for (setting, login) in webLoginSettings(source?.staticSettings ?? []) {
             alert.addAction(UIAlertAction(title: setting.title, style: .default) { [weak self] _ in
-                self?.showWebLogin(setting: setting, login: login)
+                self?.showWebLogin(setting: setting, login: login, retry: retry)
             })
         }
         present(alert, animated: true)
@@ -672,8 +674,8 @@ extension ReaderViewController {
         }
     }
 
-    /// Shows the web view of a source's login setting, and loads the chapter again once it's closed.
-    private func showWebLogin(setting: Setting, login: LoginSetting) {
+    /// Shows the web view of a source's login setting, and loads the chapter again once it's closed (or calls `retry`).
+    private func showWebLogin(setting: Setting, login: LoginSetting, retry: (() -> Void)? = nil) {
         guard let source else { return }
         weak var loginController: UIViewController?
         let view = SourceWebLoginView(source: source, setting: setting, login: login, key: "\(source.id).\(setting.key)") { [weak self] in
@@ -698,7 +700,12 @@ extension ReaderViewController {
                     }
                     NotificationCenter.default.post(name: Notification.Name(notification), object: nil)
                 }
-                self.loadCurrentChapter()
+                if let retry {
+                    self.activityIndicator.stopAnimating()
+                    retry()
+                } else {
+                    self.loadCurrentChapter()
+                }
             }
         }
         let controller = UIHostingController(rootView: view)
@@ -1303,6 +1310,13 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         if AppSettings.downloads.deleteDownloadAfterReading.get() && chapters.contains(where: { $0.key == chapter.key }) {
             chaptersToRemoveDownload.append(chapter)
         }
+    }
+
+    func nextChapterFailedToLoad(retry: @escaping () -> Void) -> Bool {
+        // not over another alert or the login
+        guard presentedViewController == nil else { return false }
+        showLoadFailAlert(retry: retry)
+        return true
     }
 
     private func configureBarToggleTapGestures() {

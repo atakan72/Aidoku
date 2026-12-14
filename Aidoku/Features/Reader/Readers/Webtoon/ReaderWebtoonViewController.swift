@@ -33,6 +33,8 @@ class ReaderWebtoonViewController: ZoomableCollectionViewController {
     private let maxRetainedChapters = 3
     private var loadingPrevious = false
     private var loadingNext = false
+    // the next chapter that failed to load at the end of the last one, reported once until it's retried
+    private var failedNextChapter: AidokuRunner.Chapter?
 
     // The chapters currently shown in the reader view
     private var chapters: [AidokuRunner.Chapter] = []
@@ -700,11 +702,7 @@ extension ReaderWebtoonViewController {
                 && lastItem - (bottomPath?.item ?? lastItem) <= pagesToPreload
 
             if atEnd || withinPreloadRange {
-                loadingNext = true
-                Task {
-                    await appendNextChapter()
-                    loadingNext = false
-                }
+                loadNextChapter(reportsFailure: atEnd)
             }
         }
     }
@@ -776,10 +774,30 @@ extension ReaderWebtoonViewController {
         CATransaction.commit()
     }
 
-    /// Append the next chapter's pages
-    func appendNextChapter() async {
-        guard let nextChapter = delegate?.getNextChapter() else { return }
-        guard !chapters.contains(nextChapter) else { return }
+    /// Appends the next chapter, and if it fails to load at the end of the last one, reports it once
+    /// (e.g. so the source's captcha can be solved), to try again then.
+    private func loadNextChapter(reportsFailure: Bool) {
+        guard !loadingNext else { return }
+        loadingNext = true
+        Task {
+            let failedChapter = await appendNextChapter()
+            loadingNext = false
+            guard reportsFailure, let failedChapter, failedChapter != failedNextChapter else { return }
+            let isReported = delegate?.nextChapterFailedToLoad { [weak self] in
+                self?.failedNextChapter = nil
+                self?.loadNextChapter(reportsFailure: true)
+            } ?? false
+            if isReported {
+                failedNextChapter = failedChapter
+            }
+        }
+    }
+
+    /// Append the next chapter's pages, returning the chapter if its pages failed to load
+    @discardableResult
+    func appendNextChapter() async -> AidokuRunner.Chapter? {
+        guard let nextChapter = delegate?.getNextChapter() else { return nil }
+        guard !chapters.contains(nextChapter) else { return nil }
         let preloadedPages = await viewModel.preload(chapter: nextChapter)
         if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
             PageTranslator.shared.register(preloadedPages)
@@ -787,7 +805,7 @@ extension ReaderWebtoonViewController {
 
         // check if pages failed to load
         if preloadedPages.isEmpty {
-            return
+            return nextChapter
         }
 
         // wait until zooming and scrolling stops
@@ -837,6 +855,7 @@ extension ReaderWebtoonViewController {
         scrollView.contentOffset = self.collectionNode.contentOffset
         zoomView.adjustContentSize()
         CATransaction.commit()
+        return nil
     }
 
     /// Switch current chapter to previous
@@ -971,6 +990,7 @@ extension ReaderWebtoonViewController: ReaderReaderDelegate {
         self.chapter = chapter
         updateDoubleTapZoomSetting()
         chapters = [chapter]
+        failedNextChapter = nil
 
         Task {
             await viewModel.loadPages(chapter: chapter)
