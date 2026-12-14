@@ -10,8 +10,11 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 | 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ☐ | ☐ |
 | 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | ✅ (2. Runde) | ☐ | ☐ |
 | 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ☐ | ☐ |
+| 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ☐ | ☐ |
 
-Fix 3 sollte nach Fix 2 kommen (gleiche Ecke im Reader).
+Fix 3 sollte nach Fix 2 kommen (gleiche Ecke im Reader). Fix 5 passt gut direkt nach Fix 1 (beides Lücken-Modus).
+
+Bereits offen: #1172 (Übersetzung) und #1173 (Web-Login, noch ohne Kommentare). Alle Fix-Branches lassen sich konfliktfrei mit #1173 zusammenführen.
 
 ---
 
@@ -117,6 +120,29 @@ The grid cell now remembers the width it downsampled for and reloads the cover w
 
 ---
 
+## 5. Schieberegler im Lücken-Modus landet daneben (kein eigenes Issue, evtl. #353)
+
+**Ursache:** `getHeightFor` im Webtoon-Layout zählt nur die Seitenhöhen, nicht die 15-pt-Lücken. Der Schieberegler landet dadurch pro Seite 15 pt zu hoch und erreicht das Kapitelende nie ganz.
+
+**Testen (Nightly):**
+1. Lesemodus „Fortlaufend mit Lücken“, langes Kapitel (viele Seiten).
+2. Schieberegler ganz nach rechts/unten ziehen → das Kapitelende wird erreicht.
+3. Auf eine Seite in der Mitte ziehen → die angezeigte Seite passt zur Zahl im Regler.
+4. Gegenprobe: Webtoon-Modus (ohne Lücken) verhält sich wie vorher.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-webtoon-gap-slider
+
+**PR-Titel:** `fix(reader): include the gaps between pages when using the slider`
+
+**PR-Text:**
+```
+In the continuous with gaps mode, the slider worked out the chapter's position and height from the page heights only, without the 15pt gap after each page. So it landed further up the more pages came before, and couldn't reach the end of the chapter.
+
+`getHeightFor` now includes the gap after each page, the same way `prepare()` lays them out. Webtoon mode has no gap, so nothing changes there.
+```
+
+---
+
 ## Issues, die Skitty schließen könnte (Triage)
 
 Die Commits wurden im Upstream-Verlauf geprüft.
@@ -141,4 +167,5 @@ Ebenfalls auffällig:
 - #1164 (Textseiten abgeschnitten): größerer Umbau in zwei Readern, braucht eine Quelle mit gemischten Text-/Bildseiten.
 - #1167, #1160: haben schon PRs von anderen (#1168, #1161). #1093: von Skitty bereits gefixt.
 - #825: laut Skitty nur mit UIKit-Umbau der Manga-Ansicht lösbar.
+- #676, #300, #235, #740: nur mit den Videos der Melder nachvollziehbar (bzw. iPad/iPadOS 16), Fix wäre geraten.
 - #124 / #168 (MangaUpdates / Kitsu): neue Tracker, brauchen erst Login mit Benutzername/Passwort. Größeres Projekt für später.
