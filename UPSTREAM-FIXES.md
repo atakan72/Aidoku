@@ -13,10 +13,11 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 | 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ✅ | ☐ |
 | 6 | #808 Verlauf mit älterem Datum landet unter „Heute“ | `fix-history-added-dates` | ✅ (4 Runden) | ☐ | ☐ |
 | 7 | #1159 Heruntergeladene Kapitel: kein Weiter, falsche Sortierung | `fix-downloaded-chapters-order` | ✅ | ☐ | ☐ |
+| 8 | #411 Doppelte AniList-Einträge | `fix-reader-mark-completed-once` | ✅ | ☐ | ☐ |
 
 Alle fünf sind in der Nightly `feature/page-translation` enthalten.
 
-**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4 → 6 → 7.
+**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4 → 6 → 7 → 8.
 Fix 5 passt direkt nach Fix 1 (beides Lücken-Modus), Fix 3 nach Fix 2 (gleiche Ecke im Reader).
 Nicht zwei größere PRs am selben Tag. Die Triage-Liste unten kann jederzeit an Skitty gehen.
 
@@ -211,6 +212,31 @@ Fixes #1159 (the part about reading them in order and the sort direction)
 Opening a chapter from the separate downloaded chapters section passed the source's chapter list to the reader, which doesn't contain that chapter, so there was no next or previous chapter. That section also always stayed in descending order.
 
 The reader now gets the downloaded section's chapters when one of them is opened, and the section follows the ascending/descending setting like the main list. Merging the two sections (the other part of the issue) isn't part of this.
+```
+
+---
+
+## 8. #411: Doppelte AniList-Einträge (Teil davon)
+
+**Ursache:** Am Kapitelende meldet der Webtoon-Reader (und der Text-Reader) „letzte Seite erreicht“ manchmal zweimal direkt hintereinander, z. B. wenn das Scrollen genau auf der letzten Seite stoppt. Jede Meldung prüft in einem eigenen Hintergrund-Kontext, ob das Kapitel schon gelesen ist. Beide sehen „noch nicht“, bevor eine gespeichert hat, und schicken beide ein Update an AniList/MAL. Das passt zu den Meldungen („nur im Webtoon-Reader“). Das Wechseln aus der App (#628) erklärt das nicht unbedingt, darum „Related to“.
+
+**Testen (Nightly):**
+1. Manga mit AniList-Tracking, Lesemodus Webtoon.
+2. Ein Kapitel bis ganz unten lesen, am Ende ein paar Mal kurz scrollen.
+3. Auf anilist.co in der Aktivität nachsehen: nur ein Eintrag für das Kapitel.
+4. Gegenprobe: Kapitel wird als gelesen markiert, „Nach dem Lesen löschen“ löscht weiterhin, Seiten-Modus wie vorher.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-reader-mark-completed-once
+
+**PR-Titel:** `fix(reader): only mark a chapter as read once while reading`
+
+**PR-Text:**
+```
+Related to #411
+
+The webtoon and text readers can report the last page twice at once, e.g. when scrolling stops on it (`setCurrentPage` and `checkInfiniteLoad` both end up in `setCompleted`). Each call starts `addHistory`, which checks `completed` in its own background context, so both see the chapter as unread before either saves and both send the chapter to the trackers. That fits the duplicate AniList activity people mostly see in the webtoon reader.
+
+The reader now remembers which chapters it already marked while it's open and only marks the rest, so trackers get one update per chapter. Duplicates found later are still marked, and delete after reading queues the chapter once.
 ```
 
 ---
