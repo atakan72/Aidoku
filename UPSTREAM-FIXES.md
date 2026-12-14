@@ -12,9 +12,29 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 | 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ☐ | ☐ |
 | 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ☐ | ☐ |
 
-Fix 3 sollte nach Fix 2 kommen (gleiche Ecke im Reader). Fix 5 passt gut direkt nach Fix 1 (beides Lücken-Modus).
+Alle fünf sind in der Nightly `feature/page-translation` enthalten.
+
+**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4.
+Fix 5 passt direkt nach Fix 1 (beides Lücken-Modus), Fix 3 nach Fix 2 (gleiche Ecke im Reader).
+Nicht zwei größere PRs am selben Tag. Die Triage-Liste unten kann jederzeit an Skitty gehen.
 
 Bereits offen: #1172 (Übersetzung) und #1173 (Web-Login, noch ohne Kommentare). Alle Fix-Branches lassen sich konfliktfrei mit #1173 zusammenführen.
+
+### #1172: kleinerer Bild-Cache (nach Amox' Feedback, gepusht)
+
+Commit `e7f6f7d` auf `page-translation-core` (landet automatisch im PR):
+- Cache der fertig übersetzten Seitenbilder 150 MB → 40 MB.
+- Erkannter Text + Übersetzungen bleiben für alle Seiten im Speicher (klein). Fliegt ein Bild aus dem Cache, wird es nur neu gezeichnet, kein neues OCR und keine neue Übersetzung.
+- Cache-Schlüssel nutzt jetzt die Pixelgröße (vorher Punkte; hochskalierte Bilder hatten dieselbe Punktgröße).
+
+In der Nightly (`cd0edb6`): 40 MB + Pixel-Schlüssel. Den Text-Speicher gibt es dort schon dauerhaft über `PageTranslationStore` (Festplatte, 30 Tage).
+
+**Testen (Nightly):** Kapitel mit Übersetzung lesen, weit vor- und zurückblättern. Zurück auf früheren Seiten erscheint die Übersetzung sofort (kurzes Neuzeichnen), ohne erneutes „Übersetze…“. Auf dem iPad mit Upscaling: Text sitzt an der richtigen Stelle.
+
+**Discord an Amox (Vorschlag):**
+```
+shrunk the image cache to 40mb and it keeps the translated text for every page now, so evicted pages just get redrawn, the disk store from my fork comes as its own pr later
+```
 
 ---
 
