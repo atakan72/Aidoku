@@ -1,4 +1,4 @@
-# Upstream-Fixes für Aidoku (Skitty)
+# Upstream-Fixes für Aidoku
 
 Jeder Fix hat einen eigenen Branch im Fork `atakan72/Aidoku`, frisch von Upstream `main` (`d30cb17`).
 Ablauf: in der Nightly testen → hier abhaken → PR über den Compare-Link öffnen (geht auch am Handy im Browser).
@@ -169,3 +169,5 @@ Ebenfalls auffällig:
 - #825: laut Skitty nur mit UIKit-Umbau der Manga-Ansicht lösbar.
 - #676, #300, #235, #740: nur mit den Videos der Melder nachvollziehbar (bzw. iPad/iPadOS 16), Fix wäre geraten.
 - #124 / #168 (MangaUpdates / Kitsu): neue Tracker, brauchen erst Login mit Benutzername/Passwort. Größeres Projekt für später.
+
+Notizen liegen auf dem Branch `notes` (ohne CI-Build).
