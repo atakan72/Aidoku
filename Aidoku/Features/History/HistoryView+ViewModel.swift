@@ -54,7 +54,11 @@ extension HistoryView.ViewModel {
                 // reset all cached history entries
                 guard let self else { return }
                 Task { @MainActor in
-                    _ = await self.loadTask?.value
+                    // wait until no load is running, as another one may start in the meantime
+                    while let loadTask = self.loadTask {
+                        _ = await loadTask.value
+                        if self.loadTask == loadTask { break }
+                    }
                     self.historyReloadGeneration += 1
                     self.loadTask = nil
                     self.filteredHistory = [:]
