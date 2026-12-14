@@ -1197,15 +1197,22 @@ extension PageTranslationLayoutTests {
         // nor lines of a bubble shaded from top to bottom, one above the other, as measured on a page
         let shadedLines = [line("HE'S BEEN DOING", 100, 100, 274, 35), line("THAT ALL NIGHT?", 107, 138, 260, 35)]
         let shadedBackgrounds = [
-            Layout.LineBackground(color: (236, 232, 229), isFlat: true),
-            Layout.LineBackground(color: (210, 203, 198), isFlat: false)
+            Layout.LineBackground(color: (236, 232, 229), flatness: 0.83),
+            Layout.LineBackground(color: (210, 203, 198), flatness: 0.69)
         ]
         #expect(Layout.areOnDifferentBackgrounds(shadedBackgrounds[0], shadedBackgrounds[1]))
         #expect(Layout.blocks(from: shadedLines, backgrounds: shadedBackgrounds).count == 1)
         #expect(Layout.blocks(from: [shadedLines[1], shadedLines[0]], backgrounds: shadedBackgrounds.reversed()).count == 1)
+        // and an aside off to the side across the bubble's edge, as measured on a page
+        let edge = [line("NAME.", 217, 1171, 104, 35), line("IT'S MAKING ME FEEL", 308, 1218, 326, 40)]
+        let edgeBackgrounds = [
+            Layout.LineBackground(color: (255, 255, 255), flatness: 0.98),
+            Layout.LineBackground(color: (245, 245, 245), flatness: 0.53)
+        ]
+        #expect(Layout.blocks(from: edge, backgrounds: edgeBackgrounds).count == 2)
         // but a narration box right under a bubble is apart from it
         let box = [line("I'LL GO.", 300, 100, 200, 35), line("MEANWHILE...", 290, 160, 230, 35)]
-        let boxBackgrounds = [Layout.LineBackground(color: (255, 255, 255), isFlat: true), Layout.LineBackground(color: (20, 20, 20), isFlat: true)]
+        let boxBackgrounds = [Layout.LineBackground(color: (255, 255, 255), flatness: 1), Layout.LineBackground(color: (20, 20, 20), flatness: 1)]
         #expect(Layout.blocks(from: box, backgrounds: boxBackgrounds).count == 2)
 
         // shades of a gradient aren't different backgrounds

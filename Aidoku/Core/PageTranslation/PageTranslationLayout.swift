@@ -114,9 +114,7 @@ enum PageTranslationLayout {
             let group = groups.lastIndex { group in
                 let last = group[group.count - 1]
                 return belongTogether(lines[last], lines[index])
-                    && !areOnDifferentBackgrounds(
-                        background(last), background(index), isInColumn: isInColumn(lines[last].rect, lines[index].rect)
-                    )
+                    && !areOnDifferentBackgrounds(background(last), background(index), rects: (lines[last].rect, lines[index].rect))
             }
             if let group {
                 groups[group].append(index)
@@ -906,8 +904,7 @@ extension PageTranslationLayout {
         }
         let backgrounds = (background(closest.0), background(closest.1))
         if overlaps {
-            let inColumn = isInColumn(lines[closest.0].rect, lines[closest.1].rect)
-            return !areOnDifferentBackgrounds(backgrounds.0, backgrounds.1, isInColumn: inColumn)
+            return !areOnDifferentBackgrounds(backgrounds.0, backgrounds.1, rects: (lines[closest.0].rect, lines[closest.1].rect))
         }
         // a line apart only in a bubble, a flat color around both, and only within a sentence (the upper text doesn't end
         // one, unlike separate bubbles stacked closely, nor does the lower one start with an ellipsis, continuing it)
@@ -927,7 +924,9 @@ extension PageTranslationLayout {
     /// The color around a line of text, and whether it's flat there (e.g. inside a bubble).
     struct LineBackground {
         var color: RGB
-        var isFlat: Bool
+        /// The share of the background in that color.
+        var flatness: Double
+        var isFlat: Bool { flatness >= 0.75 }
     }
 
     /// The background of a line, from a ring just outside its rect in the image, or nil if too little of it is in the image.
@@ -951,16 +950,22 @@ extension PageTranslationLayout {
         }
         guard samples.count >= 8 else { return nil }
         let background = (median(samples.map { $0.0 }), median(samples.map { $0.1 }), median(samples.map { $0.2 }))
-        let isFlat = samples.filter { isSimilar($0, background) }.count * 4 >= samples.count * 3
-        return LineBackground(color: background, isFlat: isFlat)
+        let flatness = Double(samples.filter { isSimilar($0, background) }.count) / Double(samples.count)
+        return LineBackground(color: background, flatness: flatness)
     }
 
     /// Whether two lines are on clearly different backgrounds, one of them flat, like a bubble and the page around it
     /// (not just shades of a gradient: both flat, they must differ more than when only one is, around an aside on artwork,
     /// and far more if one is mostly above the other, like lines in a bubble shaded from top to bottom).
-    static func areOnDifferentBackgrounds(_ first: LineBackground?, _ second: LineBackground?, isInColumn: Bool = false) -> Bool {
+    /// Lettering at the corner of a line on a flat background is apart from it on a background of mixed colors, whatever its color.
+    static func areOnDifferentBackgrounds(_ first: LineBackground?, _ second: LineBackground?, rects: (CGRect, CGRect)? = nil) -> Bool {
         guard let first, let second, first.isFlat || second.isFlat else { return false }
-        let tolerance = isInColumn ? 2 * colorTolerance : first.isFlat && second.isFlat ? colorTolerance : colorTolerance / 2
+        // e.g. an aside over artwork or across the bubble's edge, even if as light
+        if let rects, !isAligned(rects.0, rects.1), min(first.flatness, second.flatness) < 0.6 {
+            return true
+        }
+        let inColumn = rects.map { isInColumn($0.0, $0.1) } ?? false
+        let tolerance = inColumn ? 2 * colorTolerance : first.isFlat && second.isFlat ? colorTolerance : colorTolerance / 2
         return !isSimilar(first.color, second.color, tolerance: tolerance)
     }
 
