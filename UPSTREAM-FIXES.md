@@ -12,10 +12,11 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 | 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ☐ | ☐ |
 | 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ✅ | ☐ |
 | 6 | #808 Verlauf mit älterem Datum landet unter „Heute“ | `fix-history-added-dates` | ✅ (4 Runden) | ☐ | ☐ |
+| 7 | #1159 Heruntergeladene Kapitel: kein Weiter, falsche Sortierung | `fix-downloaded-chapters-order` | ✅ | ☐ | ☐ |
 
 Alle fünf sind in der Nightly `feature/page-translation` enthalten.
 
-**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4 → 6.
+**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4 → 6 → 7.
 Fix 5 passt direkt nach Fix 1 (beides Lücken-Modus), Fix 3 nach Fix 2 (gleiche Ecke im Reader).
 Nicht zwei größere PRs am selben Tag. Die Triage-Liste unten kann jederzeit an Skitty gehen.
 
@@ -186,6 +187,30 @@ Fixes #808
 When history was added or updated, the history tab fetched the newest N history rows and appended them, assuming new history is always the newest. History synced from a page tracker has older dates, and `addHistory` also posts chapters that were already read, so the tab added duplicate entries to today and the pagination offset drifted (some entries were skipped when loading more), until the app was restarted.
 
 Now it fetches the history of exactly the posted chapters, replaces their existing entries, and adds them under the day they were read. Entries older than what's loaded are left for the next page, so the offset stays in step with the loaded rows. Loads, fetches and the reset now wait for each other, so they don't overwrite each other's entries.
+```
+
+---
+
+## 7. #1159: Heruntergeladene Kapitel ohne „Weiter“ und falsch sortiert
+
+**Ursache:** Kapitel, die heruntergeladen sind, aber von der Quelle nicht mehr gelistet werden, stehen im eigenen Abschnitt „Heruntergeladene Kapitel“. Öffnet man eins, bekam der Reader trotzdem die Kapitelliste der Quelle, in der es gar nicht vorkommt. Darum gab es kein nächstes/vorheriges Kapitel. Außerdem war der Abschnitt immer absteigend sortiert, egal welche Richtung eingestellt ist.
+
+**Testen (Nightly):** Braucht eine Manga mit diesem zweiten Abschnitt (z. B. Kapitel herunterladen, deren Quelle sie später nicht mehr listet, oder eine Quelle wechseln/umziehen).
+1. Im Abschnitt „Heruntergeladene Kapitel“ ein Kapitel öffnen, bis zum Ende lesen/wischen → das nächste heruntergeladene Kapitel kommt (vorher: Ende).
+2. Sortierrichtung umstellen (auf-/absteigend) → der Abschnitt dreht sich mit.
+3. Gegenprobe: Kapitel aus der normalen Liste öffnen → Weiter/Zurück wie bisher.
+
+**Compare-Link:** https://github.com/Aidoku/Aidoku/compare/main...atakan72:Aidoku:fix-downloaded-chapters-order
+
+**PR-Titel:** `fix: read the chapters of the downloaded section in order`
+
+**PR-Text:**
+```
+Fixes #1159 (the part about reading them in order and the sort direction)
+
+Opening a chapter from the separate downloaded chapters section passed the source's chapter list to the reader, which doesn't contain that chapter, so there was no next or previous chapter. That section also always stayed in descending order.
+
+The reader now gets the downloaded section's chapters when one of them is opened, and the section follows the ascending/descending setting like the main list. Merging the two sections (the other part of the issue) isn't part of this.
 ```
 
 ---
