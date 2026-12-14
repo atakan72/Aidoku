@@ -127,7 +127,9 @@ extension PageTranslator {
             }
             recognized += found
         }
-        let blocks = PageTranslationLayout.blocks(from: PageTranslationLayout.keptLines(recognized))
+        let kept = PageTranslationLayout.keptLines(recognized)
+        let backgrounds = kept.count < 2 ? [] : kept.map { background(of: $0, in: cgImage) }
+        let blocks = PageTranslationLayout.blocks(from: kept, backgrounds: backgrounds)
             .filter { $0.text.filter(\.isLetter).count >= 2 }
             .map { $0.offsetBy(dy: -CGFloat(top)) }
             .filter { $0.rect.maxY > 0 && $0.rect.minY < CGFloat(pageImage.height) }
@@ -146,6 +148,41 @@ extension PageTranslator {
             Locale.Language(identifier: dominant.rawValue).languageCode == language.languageCode
         else { return false }
         return (recognizer.languageHypotheses(withMaximum: 1)[dominant] ?? 0) >= 0.7
+    }
+
+    /// The background of a line in an image (see `PageTranslationLayout.background(of:imageSize:color:)`),
+    /// read from just the part of the image around the line.
+    private nonisolated static func background(of line: PageTranslationLayout.Line, in image: CGImage) -> PageTranslationLayout.LineBackground? {
+        let padding = max(2, 0.3 * line.rect.height) + 2
+        let part = line.rect.insetBy(dx: -padding, dy: -padding).integral
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard
+            !part.isEmpty,
+            let cropped = image.cropping(to: part),
+            let context = CGContext(
+                data: nil,
+                width: cropped.width,
+                height: cropped.height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ),
+            let data = context.data
+        else { return nil }
+        let width = cropped.width
+        let height = cropped.height
+        // drawn unflipped, the first row in memory is the top of the image
+        context.draw(cropped, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = data.bindMemory(to: UInt8.self, capacity: context.bytesPerRow * height)
+        let bytesPerRow = context.bytesPerRow
+        let partLine = PageTranslationLayout.Line(text: line.text, rect: line.rect.offsetBy(dx: -part.minX, dy: -part.minY))
+        return withExtendedLifetime(context) {
+            PageTranslationLayout.background(of: partLine, imageSize: CGSize(width: width, height: height)) { x, y in
+                let offset = min(max(y, 0), height - 1) * bytesPerRow + min(max(x, 0), width - 1) * 4
+                return (pixels[offset], pixels[offset + 1], pixels[offset + 2])
+            }
+        }
     }
 
     /// The image with up to half its width of the images above and below it, scaled to its width like in the reader,

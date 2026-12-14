@@ -48,6 +48,23 @@ enum PageTranslationLayout {
             block.rect = rect.offsetBy(dx: 0, dy: dy)
             return block
         }
+
+        /// The block with only its lines that are on a page (at least `minimumShare` of their height), for lettering cut
+        /// by the page's edge: lines read from the neighboring page can stand apart from the rest (e.g. outside the bubble),
+        /// which would widen the block there. Its text stays the whole block's.
+        func part(in bounds: CGRect, minimumShare: CGFloat = 0) -> Block {
+            let visible = lines.filter {
+                let height = $0.rect.intersection(bounds).height
+                return height >= 0.5 && height >= minimumShare * $0.rect.height
+            }
+            guard !visible.isEmpty, visible.count < lines.count else { return self }
+            let part = PageTranslationLayout.block(from: visible)
+            var block = self
+            block.lines = part.lines
+            block.rect = part.rect
+            block.lineHeight = part.lineHeight
+            return block
+        }
     }
 
     /// A translated page, with positions in fractions of the page size, so it fits any scaled version of the page.
@@ -85,28 +102,28 @@ enum PageTranslationLayout {
     static let erasePadding: CGFloat = 0.4
 
     /// Merges lines that are vertically adjacent and horizontally overlapping into blocks.
-    static func blocks(from lines: [Line]) -> [Block] {
-        var groups: [[Line]] = []
-        for line in lines.sorted(by: { $0.rect.minY < $1.rect.minY }) {
-            if let index = groups.lastIndex(where: { belongTogether($0[$0.count - 1], line) }) {
-                groups[index].append(line)
+    /// Lines on clearly different backgrounds (by line, see `background(of:imageSize:color:)`) are kept apart,
+    /// e.g. a bubble's text and an aside lettered right next to the bubble.
+    static func blocks(from lines: [Line], backgrounds: [LineBackground?] = []) -> [Block] {
+        func background(_ index: Int) -> LineBackground? {
+            backgrounds.indices.contains(index) ? backgrounds[index] : nil
+        }
+        var groups: [[Int]] = []
+        for index in lines.indices.sorted(by: { lines[$0].rect.minY < lines[$1].rect.minY }) {
+            let group = groups.lastIndex { group in
+                let last = group[group.count - 1]
+                return belongTogether(lines[last], lines[index]) && !areOnDifferentBackgrounds(background(last), background(index))
+            }
+            if let group {
+                groups[group].append(index)
             } else {
-                groups.append([line])
+                groups.append([index])
             }
         }
 
-        // merge groups whose erased areas overlap, so translations are never drawn on top of each other,
-        // padded as much as the smaller lettering, so a large sound effect next to a bubble stays apart from it
-        func overlap(_ first: [Line], _ second: [Line]) -> Bool {
-            let padding = (first + second).map(\.rect.height).min().map { $0 * erasePadding } ?? 0
-            func area(_ group: [Line]) -> CGRect {
-                group.dropFirst().reduce(group[0].rect) { $0.union($1.rect) }.insetBy(dx: -padding, dy: -padding)
-            }
-            return area(first).intersects(area(second))
-        }
         var index = 0
         while index < groups.count {
-            if let other = groups.indices.first(where: { $0 != index && overlap(groups[$0], groups[index]) }) {
+            if let other = groups.indices.first(where: { $0 != index && canMerge(groups[$0], groups[index], lines: lines, background: background) }) {
                 groups[min(index, other)] += groups[max(index, other)]
                 groups.remove(at: max(index, other))
                 index = 0
@@ -115,26 +132,30 @@ enum PageTranslationLayout {
             }
         }
 
-        return groups.map { group in
-            let group = group.sorted(by: isBefore)
-            let text = joinLines(group.map(\.text))
-            let heights = group.map(\.rect.height).sorted()
-            return Block(
-                text: text,
-                lines: group,
-                rect: group.dropFirst().reduce(group[0].rect) { $0.union($1.rect) },
-                lineHeight: heights[heights.count / 2],
-                isAllCaps: isAllCaps(text)
-            )
-        }
+        return groups.map { block(from: $0.map { lines[$0] }) }
     }
 
+    /// Whether a line continues the one above it: close below it, overlapping it horizontally and at most twice as tall,
+    /// and a line more than 1.6 times as tall only aligned with it, like a bubble's emphasized word
+    /// (not a sound effect lettered at its corner).
     static func belongTogether(_ upper: Line, _ lower: Line) -> Bool {
         let height = min(upper.rect.height, lower.rect.height)
-        guard height > 0, max(upper.rect.height, lower.rect.height) <= height * 2 else { return false }
+        let larger = max(upper.rect.height, lower.rect.height)
+        guard height > 0, larger <= height * 2 else { return false }
+        if larger > height * 1.6, !isAligned(upper.rect, lower.rect) {
+            return false
+        }
         let gap = lower.rect.minY - upper.rect.maxY
         let overlap = min(upper.rect.maxX, lower.rect.maxX) - max(upper.rect.minX, lower.rect.minX)
         return gap <= height && gap >= -height * 0.5 && overlap > 0
+    }
+
+    /// Whether one of two rects lies mostly above, below or beside the other (at least half of the narrower one, or of
+    /// the lower one), rather than just touching it at a corner.
+    static func isAligned(_ first: CGRect, _ second: CGRect) -> Bool {
+        let horizontal = min(first.maxX, second.maxX) - max(first.minX, second.minX)
+        let vertical = min(first.maxY, second.maxY) - max(first.minY, second.minY)
+        return horizontal >= 0.5 * min(first.width, second.width) || vertical >= 0.5 * min(first.height, second.height)
     }
 
     /// Reading order: left to right within a row, otherwise top to bottom.
@@ -313,6 +334,8 @@ enum PageTranslationLayout {
 
                 Put "SFX: " before the translation of sound effects drawn into the artwork (like "BANG" or "DOKI DOKI"), \
                 e.g. "3: CRASH => SFX: Krach". Never mark text in speech bubbles as SFX, also not stuttering or short exclamations.
+                If a number mixes a bubble's text with a sound effect lettered next to it, translate the bubble's text first \
+                and put the sound effect's translation after it, e.g. "5: CRASH WHO'S THERE? => Wer ist da? SFX: Krach".
                 Mark how the original lettering of a bubble looks, before its translation: "[bold]" for thick, heavy letters, \
                 "[italic]" for slanted letters, "[shout]" for shouting or screaming (big, jagged or shaky letters, \
                 often in a spiky bubble). Combine them if needed, e.g. "4: HELP! => [shout][italic] Hilfe!". \
@@ -539,18 +562,27 @@ enum PageTranslationLayout {
         return text
     }
 
-    /// Whether a block's translation is empty but no translated block's area (see `translationAreas`) covers it:
+    /// Whether a block's translation is empty but no translated block's area (see `translationAreas` and `isLaidOut`) covers it:
     /// the model left it out, e.g. a sound effect OCR cut short, so its lettering is better kept than erased.
     static func isLeftOut(_ index: Int, blocks: [Block], translations: [String], areas: [CGRect]) -> Bool {
         func isEmpty(_ index: Int) -> Bool {
             translations[index].trimmingCharacters(in: .whitespaces).isEmpty
         }
-        return isEmpty(index) && !blocks.indices.contains { $0 != index && !isEmpty($0) && areas[$0].intersects(blocks[index].rect) }
+        return isEmpty(index) && !blocks.indices.contains {
+            $0 != index && isLaidOut(translations[$0]) && areas[$0].intersects(blocks[index].rect)
+        }
+    }
+
+    /// Whether a translation can take the area of blocks translated with it: not empty, nor a sound effect's,
+    /// which is only captioned.
+    static func isLaidOut(_ translation: String) -> Bool {
+        let text = letteringMarks(translation).text.trimmingCharacters(in: .whitespaces)
+        return !text.isEmpty && soundEffect(text) == nil
     }
 
     /// The areas the translations can use: a block with an empty translation (translated together with another one,
     /// see `parseNumberedLines`) gives its area to the closest translated block before it, or else after it,
-    /// if it's near and lettered alike (not a large sound effect next to a bubble).
+    /// if it's near and lettered alike (not a large sound effect next to a bubble), and not a sound effect's.
     static func translationAreas(blocks: [Block], translations: [String]) -> [CGRect] {
         func isEmpty(_ index: Int) -> Bool {
             translations[index].trimmingCharacters(in: .whitespaces).isEmpty
@@ -558,7 +590,8 @@ enum PageTranslationLayout {
         var areas = blocks.map(\.rect)
         for index in blocks.indices where isEmpty(index) {
             let neighbors = Array((0..<index).reversed()) + Array((index + 1)..<blocks.count)
-            guard let target = neighbors.first(where: { !isEmpty($0) }) else { continue }
+            // not a sound effect's, which is only captioned: the text is then rather left out
+            guard let target = neighbors.first(where: { !isEmpty($0) }), isLaidOut(translations[target]) else { continue }
             let smaller = min(blocks[index].lineHeight, blocks[target].lineHeight)
             let distance = 2 * smaller
             if
@@ -713,6 +746,7 @@ extension PageTranslationLayout {
     }
 
     /// The marks at the start of a translation, e.g. "[shout][italic] Hilfe!", and the translation without them.
+    /// Marks within it (e.g. for lettering of another style grouped with the bubble) are left out.
     static func letteringMarks(_ translation: String) -> (marks: LetteringMarks, text: String) {
         let names: [(name: String, mark: LetteringMarks)] = [("[bold]", .bold), ("[italic]", .italic), ("[shout]", .shout)]
         var marks: LetteringMarks = []
@@ -721,12 +755,215 @@ extension PageTranslationLayout {
             marks.insert(match.mark)
             text = text.dropFirst(match.name.count).drop(while: \.isWhitespace)
         }
-        return (marks, String(text))
+        var rest = String(text)
+        guard names.contains(where: { rest.range(of: $0.name, options: .caseInsensitive) != nil }) else { return (marks, rest) }
+        // replaced by a space between words, and with the space before it at the end or before punctuation
+        for (name, _) in names {
+            while let range = rest.range(of: name, options: .caseInsensitive) {
+                let previous = rest[..<range.lowerBound].last
+                let next = rest[range.upperBound...].first
+                let isBeforeWord = next.map { !$0.isWhitespace && !".,;:!?…)]}»”\"'。、！？".contains($0) } ?? false
+                // not after an opening quote or bracket, nor in Chinese or Japanese, which have no spaces
+                let isBetweenWords = isBeforeWord && next.map { $0.isLetter || $0.isNumber || "¡¿„“«(".contains($0) } ?? false
+                    && previous.map { !$0.isWhitespace && !"„“«\"'([{¡¿—–-「『".contains($0) } ?? false
+                    && ![previous, next].contains { $0?.unicodeScalars.first.map(isCJK) ?? false }
+                let start = !isBeforeWord && previous == " " ? rest.index(before: range.lowerBound) : range.lowerBound
+                rest.replaceSubrange(start..<range.upperBound, with: isBetweenWords ? " " : "")
+            }
+        }
+        while rest.contains("  ") {
+            rest = rest.replacingOccurrences(of: "  ", with: " ")
+        }
+        return (marks, rest.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// Whether a character is Chinese or Japanese (ideographs, kana or full-width forms).
+    static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+        (0x3000...0x30FF).contains(scalar.value) || (0x3400...0x9FFF).contains(scalar.value) || (0xFF00...0xFFEF).contains(scalar.value)
+    }
+
+    /// A block with its text to translate and its translation.
+    struct TranslatedBlock: Equatable {
+        var block: Block
+        var sourceText: String
+        var translation: String
+    }
+
+    /// Splits off a sound effect grouped with a bubble's text (lettered right next to the bubble, about as large),
+    /// which the model translates after the bubble's translation: its line is the first or last one of the block
+    /// (see `soundEffectLine`), and becomes a block of its own after all others, which is kept like other sound effects.
+    static func splittingSoundEffects(blocks: [Block], sourceTexts: [String], translations: [String]) -> [TranslatedBlock] {
+        // the split-off sound effects go last, so the blocks keep their neighbors (see `translationAreas`)
+        var effects: [TranslatedBlock] = []
+        let split = blocks.indices.flatMap { index -> [TranslatedBlock] in
+            let block = blocks[index]
+            let translation = translations[index]
+            let whole = [TranslatedBlock(block: block, sourceText: sourceTexts[index], translation: translation)]
+            guard
+                block.lines.count >= 2,
+                case let unmarked = letteringMarks(translation).text,
+                soundEffect(unmarked) == nil,
+                translation.uppercased().components(separatedBy: "SFX:").count == 2,
+                let mark = translation.range(of: "SFX:", options: .caseInsensitive),
+                case let dialogue = translation[..<mark.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines),
+                !letteringMarks(dialogue).text.isEmpty,
+                case let effectTranslation = String(translation[mark.lowerBound...])
+            else { return whole }
+            // a sound effect whose line can't be told is left out, so it isn't drawn as part of the bubble
+            guard let effectLine = soundEffectLine(of: block, translation: soundEffect(effectTranslation) ?? "") else {
+                return [TranslatedBlock(block: block, sourceText: sourceTexts[index], translation: dialogue)]
+            }
+            let bubble = Self.block(from: block.lines.filter { $0 != effectLine })
+            let effect = Self.block(from: [effectLine])
+            effects.append(TranslatedBlock(block: effect, sourceText: effect.sourceText, translation: effectTranslation))
+            return [TranslatedBlock(block: bubble, sourceText: bubble.sourceText, translation: dialogue)]
+        }
+        return split + effects
+    }
+
+    /// The line of a sound effect in a block with a bubble's text, or nil if it can't be told: the last or first line
+    /// if it's what the translation says (an OCR mistake fixed), or else the only one of them lettered in another size
+    /// or beside the lines between them. Of two lines, that's the larger one.
+    static func soundEffectLine(of block: Block, translation: String) -> Line? {
+        guard let first = block.lines.first, let last = block.lines.last, block.lines.count >= 2 else { return nil }
+        if let line = [last, first].first(where: { isSameText($0.text, translation, allowsPart: false) }) {
+            return line
+        }
+        guard block.lines.count >= 3 else {
+            let (smaller, larger) = first.rect.height <= last.rect.height ? (first, last) : (last, first)
+            return larger.rect.height >= 1.5 * smaller.rect.height ? larger : nil
+        }
+        let inner = Array(block.lines.dropFirst().dropLast())
+        let heights = inner.map(\.rect.height).sorted()
+        let height = heights[heights.count / 2]
+        let minX = inner.map(\.rect.minX).min() ?? 0
+        let maxX = inner.map(\.rect.maxX).max() ?? 0
+        func standsApart(_ line: Line) -> Bool {
+            max(line.rect.height, height) >= 1.5 * min(line.rect.height, height)
+                || min(line.rect.maxX, maxX) - max(line.rect.minX, minX) < 0.5 * min(line.rect.width, maxX - minX)
+        }
+        let apart = [last, first].filter(standsApart)
+        return apart.count == 1 ? apart[0] : nil
     }
 
     /// The translation of a sound effect without its "SFX:" mark, or nil if the translation isn't for a sound effect.
     static func soundEffect(_ translation: String) -> String? {
         guard translation.uppercased().hasPrefix("SFX:") else { return nil }
         return translation.dropFirst(4).trimmingCharacters(in: .whitespaces)
+    }
+}
+
+// MARK: - Grouping
+
+extension PageTranslationLayout {
+    /// Whether two groups of lines (indices of `lines`) are merged into one block: if their erased areas overlap, so
+    /// translations aren't drawn on top of each other, padded as much as the smaller lettering, so a large sound effect
+    /// next to a bubble stays apart from it. Lettering more than twice as tall isn't merged, like lines (also where it
+    /// reaches into the bubble), nor lettering more than 1.6 times as tall at the corner of the other (see `isAligned`),
+    /// except a large word above or below the rest of its bubble (e.g. a shout), nor are groups whose closest lines are
+    /// on different backgrounds.
+    /// Groups in one bubble a line apart within a sentence are merged, as OCR missed the line between them.
+    static func canMerge(_ first: [Int], _ second: [Int], lines: [Line], background: (Int) -> LineBackground?) -> Bool {
+        func lineHeight(_ group: [Int]) -> CGFloat {
+            let heights = group.map { lines[$0].rect.height }.sorted()
+            return heights[heights.count / 2]
+        }
+        func rect(_ group: [Int]) -> CGRect {
+            group.dropFirst().reduce(lines[group[0]].rect) { $0.union(lines[$1].rect) }
+        }
+        let heights = (lineHeight(first), lineHeight(second))
+        let (smaller, larger) = (min(heights.0, heights.1), max(heights.0, heights.1))
+        let rects = (rect(first), rect(second))
+        let (upper, lower) = rects.0.minY <= rects.1.minY ? rects : (rects.1, rects.0)
+        let gap = lower.minY - upper.maxY
+        let isCentered = abs(upper.midX - lower.midX) <= 0.5 * min(upper.width, lower.width)
+        let isStacked = gap >= -0.25 * smaller && isCentered
+        guard larger <= 2 * smaller || isStacked && larger <= 3 * smaller else { return false }
+
+        let padding = smaller * erasePadding
+        let overlaps = rects.0.insetBy(dx: -padding, dy: -padding).intersects(rects.1.insetBy(dx: -padding, dy: -padding))
+        let isLineApart = larger <= 1.3 * smaller && gap >= 0 && gap <= 1.4 * larger && isCentered
+        guard overlaps || isLineApart else { return false }
+
+        let pairs = first.flatMap { line in second.map { (line, $0) } }
+        func distance(_ pair: (Int, Int)) -> CGFloat {
+            let (a, b) = (lines[pair.0].rect, lines[pair.1].rect)
+            return max(0, a.minX - b.maxX, b.minX - a.maxX) + max(0, a.minY - b.maxY, b.minY - a.maxY)
+        }
+        guard let closest = pairs.min(by: { distance($0) < distance($1) }) else { return false }
+        // far taller lettering only aligned with the closest line, unless it's above or below the rest of its bubble
+        if larger > 1.6 * smaller, !isStacked, !isAligned(lines[closest.0].rect, lines[closest.1].rect) {
+            return false
+        }
+        let backgrounds = (background(closest.0), background(closest.1))
+        if overlaps {
+            return !areOnDifferentBackgrounds(backgrounds.0, backgrounds.1)
+        }
+        // a line apart only in a bubble, a flat color around both, and only within a sentence (the upper text doesn't end
+        // one, unlike separate bubbles stacked closely, nor does the lower one start with an ellipsis, continuing it)
+        guard
+            let firstBackground = backgrounds.0, let secondBackground = backgrounds.1,
+            firstBackground.isFlat, secondBackground.isFlat, isSimilar(firstBackground.color, secondBackground.color)
+        else { return false }
+        let (upperGroup, lowerGroup) = rects.0.minY <= rects.1.minY ? (first, second) : (second, first)
+        let quotes = CharacterSet(charactersIn: "\"'”’»)」』").union(.whitespaces)
+        let upperText = block(from: upperGroup.map { lines[$0] }).text.trimmingCharacters(in: quotes)
+        let openingQuotes = quotes.union(CharacterSet(charactersIn: "“‘«(「『"))
+        let lowerText = block(from: lowerGroup.map { lines[$0] }).text.trimmingCharacters(in: openingQuotes)
+        return upperText.last.map { !".!?…。！？".contains($0) } ?? false
+            && lowerText.first.map { !".…".contains($0) } ?? false
+    }
+
+    /// The color around a line of text, and whether it's flat there (e.g. inside a bubble).
+    struct LineBackground {
+        var color: RGB
+        var isFlat: Bool
+    }
+
+    /// The background of a line, from a ring just outside its rect in the image, or nil if too little of it is in the image.
+    static func background(of line: Line, imageSize: CGSize, color: (Int, Int) -> RGB) -> LineBackground? {
+        let padding = max(2, 0.3 * line.rect.height)
+        let ring = line.rect.insetBy(dx: -padding, dy: -padding)
+        let bounds = CGRect(origin: .zero, size: imageSize)
+        var samples: [RGB] = []
+        func sample(_ x: CGFloat, _ y: CGFloat) {
+            if bounds.contains(CGPoint(x: x, y: y)) {
+                samples.append(color(Int(x), Int(y)))
+            }
+        }
+        for x in stride(from: ring.minX, to: ring.maxX, by: 2) {
+            sample(x, ring.minY)
+            sample(x, ring.maxY)
+        }
+        for y in stride(from: ring.minY, to: ring.maxY, by: 2) {
+            sample(ring.minX, y)
+            sample(ring.maxX, y)
+        }
+        guard samples.count >= 8 else { return nil }
+        let background = (median(samples.map { $0.0 }), median(samples.map { $0.1 }), median(samples.map { $0.2 }))
+        let isFlat = samples.filter { isSimilar($0, background) }.count * 4 >= samples.count * 3
+        return LineBackground(color: background, isFlat: isFlat)
+    }
+
+    /// Whether two lines are on clearly different backgrounds, one of them flat, like a bubble and the page around it
+    /// (not just shades of a gradient: both flat, they must differ more than when only one is, around an aside on artwork).
+    static func areOnDifferentBackgrounds(_ first: LineBackground?, _ second: LineBackground?) -> Bool {
+        guard let first, let second, first.isFlat || second.isFlat else { return false }
+        let tolerance = first.isFlat && second.isFlat ? colorTolerance : colorTolerance / 2
+        return !isSimilar(first.color, second.color, tolerance: tolerance)
+    }
+
+    /// The block of a group of lines, which mustn't be empty.
+    static func block(from lines: [Line]) -> Block {
+        let lines = lines.sorted(by: isBefore)
+        let text = joinLines(lines.map(\.text))
+        let heights = lines.map(\.rect.height).sorted()
+        return Block(
+            text: text,
+            lines: lines,
+            rect: lines.dropFirst().reduce(lines[0].rect) { $0.union($1.rect) },
+            lineHeight: heights[heights.count / 2],
+            isAllCaps: isAllCaps(text)
+        )
     }
 }

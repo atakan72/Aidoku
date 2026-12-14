@@ -228,16 +228,16 @@ extension PageTranslator {
     /// Erases lettering on a gradient or artwork: the background is estimated from the area's border,
     /// and only what differs from it is erased. Where the background isn't smooth enough for that,
     /// the recognized lines are covered with the estimate, or with `keepsDetailedLettering`, the lettering is kept,
-    /// as large lettering on detailed artwork would be smeared.
+    /// as large lettering on detailed artwork would be smeared. `cutEdges` are the edges of the page that cut the lettering.
     nonisolated static func eraseArtwork(
         _ bitmap: Bitmap,
         block: PageTranslationLayout.Block,
         area: CGRect,
         background: PageTranslationLayout.RGB,
-        keepsDetailedLettering: Bool
+        cutEdges: (top: Bool, bottom: Bool),
+        keepsDetailedLettering: Bool = false
     ) -> Erasure {
         let bounds = CGRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height)
-        let cutEdges = (top: block.rect.minY < 0, bottom: block.rect.maxY > bounds.maxY)
         let window = area.insetBy(dx: -0.3 * block.lineHeight, dy: -0.3 * block.lineHeight).intersection(bounds).integral
         let width = Int(window.width)
         let height = Int(window.height)

@@ -67,27 +67,37 @@ extension PageTranslator {
         )
 
         _ = Self.registerFonts
+        let split = PageTranslationLayout.splittingSoundEffects(blocks: blocks, sourceTexts: sourceTexts, translations: translations)
+        let blocks = split.map(\.block)
+        let sourceTexts = split.map(\.sourceText)
+        let translations = split.map(\.translation)
         let lineHeights = blocks.map(\.lineHeight).sorted()
         let medianLineHeight = lineHeights.isEmpty ? 0 : lineHeights[lineHeights.count / 2]
+        // the lower median, so a large sign or title isn't the usual size on a page with just one bubble besides it
+        let lowerMedianLineHeight = lineHeights.isEmpty ? 0 : lineHeights[(lineHeights.count - 1) / 2]
 
-        let translationAreas = PageTranslationLayout.translationAreas(blocks: blocks, translations: translations)
+        // lettering cut by the page's edge is erased by its lines on the page, and laid out by those mostly on it
+        let erasedParts = blocks.map { $0.part(in: bounds) }
+        let parts = blocks.map { $0.part(in: bounds, minimumShare: 0.25) }
+        let translationAreas = PageTranslationLayout.translationAreas(blocks: parts, translations: translations)
         var texts: [DrawnText] = []
         var dialogueWeights: [Double] = []
-        for (index, block) in blocks.enumerated() {
+        for (index, block) in erasedParts.enumerated() {
             let (marks, unmarked) = PageTranslationLayout.letteringMarks(translations[index])
-            var translation = unmarked.trimmingCharacters(in: .whitespacesAndNewlines)
-            // lettering cut by the edge to the next or previous page is translated on the page with its center
-            let isTranslatedHere = bounds.contains(CGPoint(x: block.rect.midX, y: block.rect.midY))
+            let translation = unmarked.trimmingCharacters(in: .whitespacesAndNewlines)
+            // lettering cut by the edge to the next or previous page is translated on the page with its center,
+            // and decided on by the whole block, so both pages treat it alike
+            let isTranslatedHere = bounds.contains(CGPoint(x: blocks[index].rect.midX, y: blocks[index].rect.midY))
+            let lineHeight = blocks[index].lineHeight
             // sound effects are part of the artwork, so like scanlations, keep them and add a small translation below
+            func addCaption(_ translation: String) {
+                guard isTranslatedHere else { return }
+                if let caption = keptCaption(translation, source: sourceTexts[index], for: parts[index].rect, bounds: bounds, locale: locale) {
+                    texts.append(caption)
+                }
+            }
             if let soundEffect = PageTranslationLayout.soundEffect(translation) {
-                translation = soundEffect
-                guard
-                    isTranslatedHere,
-                    !translation.isEmpty,
-                    // also where the model only fixed an OCR mistake
-                    !PageTranslationLayout.isSameText(translation, sourceTexts[index], allowsPart: false)
-                else { continue }
-                texts.append(caption(translation, for: block.rect, bounds: bounds, locale: locale))
+                addCaption(soundEffect)
                 continue
             }
             // skip text that didn't change (names), also if just its punctuation did
@@ -96,7 +106,7 @@ extension PageTranslator {
             }
             guard
                 letters(translation) != letters(sourceTexts[index]),
-                !PageTranslationLayout.isLeftOut(index, blocks: blocks, translations: translations, areas: translationAreas)
+                !PageTranslationLayout.isLeftOut(index, blocks: parts, translations: translations, areas: translationAreas)
             else { continue }
 
             // a tall line of OCR noise in the block doesn't widen the area much
@@ -104,74 +114,36 @@ extension PageTranslator {
             let area = block.rect.insetBy(dx: -padding, dy: -padding).intersection(bounds).integral
             guard !area.isEmpty else { continue }
 
-            // the median color of the area's border is the background, leaving out edges of the page that cut the lettering
-            let cutEdges = (top: block.rect.minY < 0, bottom: block.rect.maxY > bounds.maxY)
-            // top, bottom, left, right
-            var sides: [[PageTranslationLayout.RGB]] = [[], [], [], []]
-            for x in stride(from: Int(area.minX), to: Int(area.maxX), by: 2) {
-                if !cutEdges.top {
-                    sides[0].append(bitmap.color(x, Int(area.minY)))
-                }
-                if !cutEdges.bottom {
-                    sides[1].append(bitmap.color(x, Int(area.maxY) - 1))
-                }
-            }
-            for y in stride(from: Int(area.minY), to: Int(area.maxY), by: 2) {
-                sides[2].append(bitmap.color(Int(area.minX), y))
-                sides[3].append(bitmap.color(Int(area.maxX) - 1, y))
-            }
-            func median(_ colors: [PageTranslationLayout.RGB]) -> PageTranslationLayout.RGB {
-                (
-                    PageTranslationLayout.median(colors.map { $0.0 }),
-                    PageTranslationLayout.median(colors.map { $0.1 }),
-                    PageTranslationLayout.median(colors.map { $0.2 })
-                )
-            }
-            let samples = sides.flatMap { $0 }
-            let background = median(samples)
-            let isBackground = { (color: PageTranslationLayout.RGB) -> Bool in
-                PageTranslationLayout.isSimilar(color, background)
-            }
-            // a shaded bubble or box: a side of the border is one color, but not the background's, so it isn't erased with one color
-            let isShaded = sides.contains { side in
-                let color = median(side)
-                return !side.isEmpty && !isBackground(color)
-                    && side.filter { PageTranslationLayout.isSimilar($0, color) }.count * 10 >= side.count * 7
-            }
-            // also text on a flat color whose area runs into artwork, e.g. in a tight bubble at the edge of a panel
-            let letteringRect = block.rect.intersection(bounds).integral
-            var textSamples = 0
-            var textBackground = 0
-            for y in stride(from: Int(letteringRect.minY), to: Int(letteringRect.maxY), by: 2) {
-                for x in stride(from: Int(letteringRect.minX), to: Int(letteringRect.maxX), by: 2) {
-                    textSamples += 1
-                    textBackground += isBackground(bitmap.color(x, y)) ? 1 : 0
-                }
-            }
-            let borderBackground = samples.filter(isBackground).count
-            let isPlainBackground = !isShaded && (borderBackground * 10 >= samples.count * 7
-                || (borderBackground * 2 >= samples.count && textBackground * 10 >= textSamples * 4))
-            // e.g. paper texture, where text needs no outline
-            let isTexture = samples.filter {
-                PageTranslationLayout.isSimilar($0, background, tolerance: 2 * PageTranslationLayout.colorTolerance)
-            }.count * 10 >= samples.count * 9
+            // edges of the page that cut the lettering, which aren't its background
+            let cutEdges = (
+                top: blocks[index].rect.minY < 0 && area.minY <= bounds.minY,
+                bottom: blocks[index].rect.maxY > bounds.maxY && area.maxY >= bounds.maxY
+            )
+            let background = Self.background(of: area, lettering: block.rect.intersection(bounds).integral, cutEdges: cutEdges, in: bitmap)
             // on artwork around it, text on a flat color is still erased like that if it's in a closed bubble (e.g. round or shaded)
-            let plainErasure = isPlainBackground || !isShaded && textBackground * 10 >= textSamples * 4
-                ? erasePlain(bitmap, block: block, area: area, background: background, requiresBubble: !isPlainBackground)
+            let plainErasure = background.isPlain || background.mayBeInBubble
+                ? erasePlain(bitmap, block: block, area: area, background: background.color, requiresBubble: !background.isPlain)
                 : nil
-            let isLarge = block.lineHeight >= 1.4 * medianLineHeight
+            // lettering far larger than the dialogue on artwork (e.g. a sign) is part of the artwork like a sound effect,
+            // which erasing would smear
+            if plainErasure == nil, lineHeight >= max(0.1 * bounds.width, 3 * lowerMedianLineHeight) {
+                addCaption(translation)
+                continue
+            }
+            let isLarge = lineHeight >= 1.4 * medianLineHeight
             let erasure = plainErasure ?? eraseArtwork(
                 bitmap,
                 block: block,
                 area: area,
-                background: background,
+                background: background.color,
+                cutEdges: cutEdges,
                 keepsDetailedLettering: isLarge
             )
             // the text was translated together with another block, or is translated on the neighboring page
             guard !translation.isEmpty, isTranslatedHere else { continue }
             // large lettering drawn into detailed artwork is kept, like a sound effect
             if erasure.isKept {
-                texts.append(caption(translation, for: block.rect, bounds: bounds, locale: locale))
+                texts.append(caption(translation, for: parts[index].rect, bounds: bounds, locale: locale))
                 continue
             }
 
@@ -197,8 +169,8 @@ extension PageTranslator {
                 .dialogue
             }
             // lettering with an outline or glow of its own stands out by it
-            let color = erasure.band?.stroke ?? PageTranslationLayout.textColor(inkColor: erasure.inkColor, background: background)
-            let bottomColor = erasure.bottomInkColor.map { PageTranslationLayout.textColor(inkColor: $0, background: background) }
+            let color = erasure.band?.stroke ?? PageTranslationLayout.textColor(inkColor: erasure.inkColor, background: background.color)
+            let bottomColor = erasure.bottomInkColor.map { PageTranslationLayout.textColor(inkColor: $0, background: background.color) }
             let translatedText = block.isAllCaps ? translation.uppercased(with: locale) : translation
             var match = matchFont(block: block, erasure: erasure, kind: kind, marks: marks, text: translatedText)
             // dialogue of a manga is usually lettered alike
@@ -234,7 +206,7 @@ extension PageTranslator {
             // and lettering with an outline of its own keeps its color
             let outline: PageTranslationLayout.RGB? = if let band = erasure.band, !band.isGlow {
                 band.color
-            } else if plainErasure != nil || isTexture {
+            } else if plainErasure != nil || background.isTexture {
                 nil
             } else {
                 PageTranslationLayout.textColor(inkColor: nil, background: color)
@@ -316,8 +288,91 @@ extension PageTranslator {
         context.restoreGState()
     }
 
-    /// Lays out text in the area at about the size of the original lettering, with lines of about equal length.
-    /// Words too long for the area are hyphenated. If the text doesn't fit at the minimum size, it overflows the area slightly.
+    /// The background around lettering, from the border of its erase area.
+    struct AreaBackground {
+        /// The median color of the border.
+        var color: PageTranslationLayout.RGB
+        /// Whether the lettering is on a flat color, which it's erased with.
+        var isPlain: Bool
+        /// Whether the lettering is on a flat color that runs into artwork, e.g. a tight bubble at the edge of a panel,
+        /// which is erased like plain if it's in a closed bubble.
+        var mayBeInBubble: Bool
+        /// E.g. paper texture, where text needs no outline.
+        var isTexture: Bool
+    }
+
+    /// The background of an erase area, leaving out edges of the page that cut the lettering.
+    private nonisolated static func background(
+        of area: CGRect,
+        lettering letteringRect: CGRect,
+        cutEdges: (top: Bool, bottom: Bool),
+        in bitmap: Bitmap
+    ) -> AreaBackground {
+        // top, bottom, left, right
+        var sides: [[PageTranslationLayout.RGB]] = [[], [], [], []]
+        for x in stride(from: Int(area.minX), to: Int(area.maxX), by: 2) {
+            if !cutEdges.top {
+                sides[0].append(bitmap.color(x, Int(area.minY)))
+            }
+            if !cutEdges.bottom {
+                sides[1].append(bitmap.color(x, Int(area.maxY) - 1))
+            }
+        }
+        for y in stride(from: Int(area.minY), to: Int(area.maxY), by: 2) {
+            sides[2].append(bitmap.color(Int(area.minX), y))
+            sides[3].append(bitmap.color(Int(area.maxX) - 1, y))
+        }
+        func median(_ colors: [PageTranslationLayout.RGB]) -> PageTranslationLayout.RGB {
+            (
+                PageTranslationLayout.median(colors.map { $0.0 }),
+                PageTranslationLayout.median(colors.map { $0.1 }),
+                PageTranslationLayout.median(colors.map { $0.2 })
+            )
+        }
+        let samples = sides.flatMap { $0 }
+        let background = median(samples)
+        let isBackground = { (color: PageTranslationLayout.RGB) -> Bool in
+            PageTranslationLayout.isSimilar(color, background)
+        }
+        // a shaded bubble or box: a side of the border is one color, but not the background's, so it isn't erased with one color
+        let isShaded = sides.contains { side in
+            let color = median(side)
+            return !side.isEmpty && !isBackground(color)
+                && side.filter { PageTranslationLayout.isSimilar($0, color) }.count * 10 >= side.count * 7
+        }
+        var textSamples = 0
+        var textBackground = 0
+        for y in stride(from: Int(letteringRect.minY), to: Int(letteringRect.maxY), by: 2) {
+            for x in stride(from: Int(letteringRect.minX), to: Int(letteringRect.maxX), by: 2) {
+                textSamples += 1
+                textBackground += isBackground(bitmap.color(x, y)) ? 1 : 0
+            }
+        }
+        let borderBackground = samples.filter(isBackground).count
+        return AreaBackground(
+            color: background,
+            isPlain: !isShaded && (borderBackground * 10 >= samples.count * 7
+                || (borderBackground * 2 >= samples.count && textBackground * 10 >= textSamples * 4)),
+            mayBeInBubble: !isShaded && textBackground * 10 >= textSamples * 4,
+            isTexture: samples.filter {
+                PageTranslationLayout.isSimilar($0, background, tolerance: 2 * PageTranslationLayout.colorTolerance)
+            }.count * 10 >= samples.count * 9
+        )
+    }
+
+    /// The caption for lettering kept on the page, or nil if it has no translation of its own
+    /// (e.g. a name where the model only fixed an OCR mistake).
+    private nonisolated static func keptCaption(
+        _ translation: String,
+        source: String,
+        for rect: CGRect,
+        bounds: CGRect,
+        locale: Locale
+    ) -> DrawnText? {
+        guard !translation.isEmpty, !PageTranslationLayout.isSameText(translation, source, allowsPart: false) else { return nil }
+        return caption(translation, for: rect, bounds: bounds, locale: locale)
+    }
+
     /// A small translation below lettering that is kept, like scanlations add to sound effects
     /// (above it at the bottom of the page).
     private nonisolated static func caption(_ translation: String, for rect: CGRect, bounds: CGRect, locale: Locale) -> DrawnText {
@@ -339,6 +394,8 @@ extension PageTranslator {
         return DrawnText(text: text as NSString, rect: textRect, attributes: attributes, outline: .white)
     }
 
+    /// Lays out text in the area at about the size of the original lettering, with lines of about equal length.
+    /// Words too long for the area are hyphenated. If the text doesn't fit at the minimum size, it overflows the area slightly.
     private nonisolated static func layOutText(
         _ text: String,
         in area: CGRect,

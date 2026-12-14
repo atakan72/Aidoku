@@ -608,6 +608,17 @@ extension PageTranslationLayoutTests {
         #expect(band(stroke: purple, band: 1, bandColor: (160, 140, 165)) == nil)
         #expect(band(stroke: (0, 0, 0), band: 1, bandColor: (128, 128, 128)) == nil)
         #expect(band(stroke: purple, band: 0, bandColor: white) == nil)
+        // nor lettering in two colors, a word in each, where the brighter one has darker edges
+        let navy: Layout.RGB = (21, 8, 79)
+        let words = (0..<width * height).map { index -> Layout.RGB in
+            let x = index % width
+            guard (5...24).contains(index / width) else { return white }
+            return (19...24).contains(x) ? (34, 13, 131) : (2...7).contains(x) || x == 18 || x == 25 ? navy : white
+        }
+        let wordsInk = words.map { !Layout.isSimilar($0, white) }
+        #expect(Layout.band(wordsInk, width: width, height: height, background: white) { words[$0] } == nil)
+        // but a darker glow around the strokes is one
+        #expect(band(stroke: (34, 13, 131), band: 4, bandColor: navy)?.isGlow == true)
     }
 
     @Test("A translation that includes the next blocks gets their area if they're close")
@@ -697,7 +708,21 @@ extension PageTranslationLayoutTests {
         let marked = Layout.letteringMarks("[Shout][italic] Hilfe!")
         #expect(marked.marks == [.shout, .italic])
         #expect(marked.text == "Hilfe!")
-        #expect(Layout.letteringMarks("Hallo [bold]") == ([], "Hallo [bold]"))
+        // marks within a translation aren't drawn
+        #expect(Layout.letteringMarks("Hallo [bold]") == ([], "Hallo"))
+        #expect(Layout.letteringMarks("Ich brauch Snacks [italic].") == ([], "Ich brauch Snacks."))
+        #expect(Layout.letteringMarks("Was? [italic]Nein!") == ([], "Was? Nein!"))
+        #expect(Layout.letteringMarks("Ja.[bold]Nein  [shout]  doch") == ([], "Ja. Nein doch"))
+        #expect(Layout.letteringMarks("Oui [italic] !") == ([], "Oui !"))
+        #expect(Layout.letteringMarks("¿Qué? [italic]¡No!") == ([], "¿Qué? ¡No!"))
+        #expect(Layout.letteringMarks("Ja\n[bold]Nein") == ([], "Ja\nNein"))
+        #expect(Layout.letteringMarks("„[italic]Nein!“ ([bold]leise)") == ([], "„Nein!“ (leise)"))
+        #expect(Layout.letteringMarks("\"Hallo [bold]\"") == ([], "\"Hallo\""))
+        #expect(Layout.letteringMarks("はい[bold]いいえ") == ([], "はいいいえ"))
+        #expect(
+            Layout.letteringMarks("[bold] Ja? Gib mir deine Karte. [Italic] Ich brauch Snacks.")
+                == ([.bold], "Ja? Gib mir deine Karte. Ich brauch Snacks.")
+        )
     }
 
     @Test("Prompt starts with the glossary")
@@ -830,6 +855,111 @@ extension PageTranslationLayoutTests {
         #expect(moved.rect == CGRect(x: 100, y: -350, width: 200, height: 40))
         #expect(moved.lines.first?.rect == moved.rect)
         #expect(moved.lineHeight == 40)
+    }
+
+    @Test("A block cut by the page's edge keeps only its lines on the page")
+    func blockPartOnPage() {
+        // a bubble at the bottom of the page and an aside beside it that's on the next page
+        let lines = [
+            Layout.Line(text: "THERE WAS A SEGMENT", rect: CGRect(x: 176, y: 783, width: 457, height: 33)),
+            Layout.Line(text: "THIS MORNING.", rect: CGRect(x: 317, y: 951, width: 174, height: 39)),
+            Layout.Line(text: "YOU KNOW-THOSE-", rect: CGRect(x: 533, y: 993, width: 301, height: 35)),
+            Layout.Line(text: "SHOWS, RIGHT?", rect: CGRect(x: 553, y: 1026, width: 236, height: 53))
+        ]
+        let block = Layout.Block(
+            text: lines.map(\.text).joined(separator: " "),
+            lines: lines,
+            rect: CGRect(x: 176, y: 783, width: 658, height: 296),
+            lineHeight: 35,
+            isAllCaps: true
+        )
+        let page = CGRect(x: 0, y: 0, width: 940, height: 993)
+        let part = block.part(in: page)
+        #expect(part.lines == Array(lines.prefix(2)))
+        #expect(part.rect == CGRect(x: 176, y: 783, width: 457, height: 207))
+        #expect(part.lineHeight == 39)
+        #expect(part.text == block.text)
+        // a line only touching the page isn't on it, and one barely reaching onto it is erased there, but not laid out
+        let taller = CGRect(x: 0, y: 0, width: 940, height: 1000)
+        #expect(block.part(in: taller).lines == Array(lines.prefix(3)))
+        #expect(block.part(in: taller, minimumShare: 0.25).lines == Array(lines.prefix(2)))
+        // the next page keeps its lines, and a block within the page stays as it is
+        #expect(block.offsetBy(dy: -993).part(in: page).lines.map(\.text) == ["YOU KNOW-THOSE-", "SHOWS, RIGHT?"])
+        #expect(part.part(in: page) == part)
+    }
+
+    @Test("A sound effect grouped with a bubble's text becomes a block of its own")
+    func splitSoundEffect() {
+        let block = Layout.block(from: [
+            line("WH-WHO'S THERE?", 458, 371, 329, 85),
+            line("IDENTIFY YOURSELF!", 451, 411, 353, 89),
+            line("CRACKLE", 203, 510, 286, 87)
+        ])
+        let other = Layout.block(from: [line("WHAT A PEACEFUL", 181, 385, 393), line("SIGHT.", 304, 410, 148)])
+        let split = Layout.splittingSoundEffects(
+            blocks: [block, other],
+            sourceTexts: [block.sourceText, other.sourceText],
+            translations: ["[shout] W-Wer ist da? Weisen Sie sich aus! SFX: Knistern", "Was für ein friedlicher Anblick."]
+        )
+        #expect(split.count == 3)
+        // the two slanted lines overlap so much that they count as one row
+        #expect(split[0].block.lines.map(\.text) == ["IDENTIFY YOURSELF!", "WH-WHO'S THERE?"])
+        #expect(split[0].block.rect == CGRect(x: 451, y: 371, width: 353, height: 129))
+        // the sound effect goes last, so the other blocks keep their neighbors
+        #expect(split[1] == .init(block: other, sourceText: other.sourceText, translation: "Was für ein friedlicher Anblick."))
+        #expect(split[2].block.lines.map(\.text) == ["CRACKLE"])
+        #expect(split.map(\.translation) == ["[shout] W-Wer ist da? Weisen Sie sich aus!", "Was für ein friedlicher Anblick.", "SFX: Knistern"])
+        #expect(split[2].sourceText == split[2].block.sourceText)
+
+        // a sound effect before the bubble's text, found by its text
+        let first = Layout.block(from: [
+            line("KRCHA®", 227, 99, 266, 99),
+            line("I-IT'S JUST HER", 473, 81, 317, 39),
+            line("FOR NOW!", 531, 123, 214, 47)
+        ])
+        let firstSplit = Layout.splittingSoundEffects(
+            blocks: [first],
+            sourceTexts: [first.sourceText],
+            translations: ["F-Fürs Erste nur sie! SFX: Krchk"]
+        )
+        #expect(firstSplit.map { $0.block.lines.map(\.text) } == [["I-IT'S JUST HER", "FOR NOW!"], ["KRCHA®"]])
+        // or by its size
+        let bySize = Layout.splittingSoundEffects(blocks: [first], sourceTexts: [first.sourceText], translations: ["Nur sie! SFX: Krach"])
+        #expect(bySize.map { $0.block.lines.map(\.text) } == [["I-IT'S JUST HER", "FOR NOW!"], ["KRCHA®"]])
+        // of two lines, the larger one
+        let pair = Layout.block(from: [line("CRASH", 0, 100, 150, 60), line("WHO'S THERE?", 160, 115, 120, 30)])
+        let pairSplit = Layout.splittingSoundEffects(blocks: [pair], sourceTexts: [pair.sourceText], translations: ["Wer ist da? SFX: Rumms"])
+        #expect(pairSplit.map { $0.block.lines.map(\.text) } == [["WHO'S THERE?"], ["CRASH"]])
+
+        // a sound effect on its own (also marked), or one that can't be told apart from the bubble's text, stays as it is
+        for translation in ["SFX: Knistern", "[shout] SFX: Knistern", "SFX: Krach W-Wer ist da?", "W-Wer ist da? SFX: Krach SFX: Knistern"] {
+            let result = Layout.splittingSoundEffects(blocks: [block], sourceTexts: [block.sourceText], translations: [translation])
+            #expect(result == [.init(block: block, sourceText: block.sourceText, translation: translation)])
+        }
+        // one whose line can't be told is left out of the bubble's translation
+        let unplaced = Layout.splittingSoundEffects(
+            blocks: [other],
+            sourceTexts: [other.sourceText],
+            translations: ["Was für ein friedlicher Anblick. SFX: Ruhe"]
+        )
+        #expect(unplaced == [.init(block: other, sourceText: other.sourceText, translation: "Was für ein friedlicher Anblick.")])
+    }
+
+    @Test("Sound effects, which are only captioned, don't take the area of text translated with them")
+    func soundEffectArea() {
+        let blocks = [
+            Layout.block(from: [line("HELLO", 100, 100, 100)]),
+            Layout.block(from: [line("BANG", 100, 125, 100)]),
+            Layout.block(from: [line("THERE", 100, 150, 100)])
+        ]
+        let translations = ["Hallo du", "SFX: Peng", ""]
+        let areas = Layout.translationAreas(blocks: blocks, translations: translations)
+        #expect(areas == blocks.map(\.rect))
+        // left out where the effect's area would have covered it
+        #expect(Layout.isLeftOut(2, blocks: blocks, translations: translations, areas: areas))
+        let bubbleFirst = Layout.translationAreas(blocks: blocks, translations: ["Hallo du", "", "SFX: Peng"])
+        #expect(bubbleFirst[0] == CGRect(x: 100, y: 100, width: 100, height: 45))
+        #expect(Layout.isLaidOut("[shout] Hallo") && !Layout.isLaidOut("[shout] SFX: Peng") && !Layout.isLaidOut(" "))
     }
 
     @Test("Border interpolation leaves out a page edge that cuts the lettering, and averages along the border")
@@ -993,5 +1123,107 @@ extension PageTranslationLayoutTests {
         // italic or uneven lettering stays one line
         let slanted = [word("YES,", CGRect(x: 0, y: 0, width: 60, height: 30)), word("MY", CGRect(x: 70, y: 6, width: 40, height: 28))]
         #expect(Layout.splitLine(words: slanted).count == 1)
+    }
+}
+
+// MARK: - Grouping Next to Bubbles
+
+extension PageTranslationLayoutTests {
+    @Test("Large lettering reaching into a bubble or covering it stays apart from its text, unless it's a word of the bubble")
+    func separateLargeLettering() {
+        // a sound effect reaching into a bubble, or a huge one covering it
+        let reaching = Layout.blocks(from: [
+            line("WELL,", 255, 1440, 139, 57),
+            line("WELL,", 255, 1496, 145, 63),
+            line("DASH", 383, 1517, 543, 238)
+        ])
+        #expect(reaching.map(\.text) == ["WELL, WELL,", "DASH"])
+        let covering = Layout.blocks(from: [
+            line("FSHHH", 0, -7, 939, 611),
+            line("IRIEL? I'VE", 281, 586, 168, 35),
+            line("NEVER HEARD THAT", 221, 625, 291, 29),
+            line("NAME BEFORE.", 249, 663, 235, 33)
+        ])
+        #expect(covering.map(\.text) == ["FSHHH", "IRIEL? I'VE NEVER HEARD THAT NAME BEFORE."])
+        // nearly twice as tall as the last line and off to its side
+        let beside = Layout.blocks(from: [
+            line("THEM HOW TO LIVE", 133, 510, 302, 32),
+            line("IN THIS WORLD.", 166, 549, 239, 37),
+            line("MUTTER", 362, 578, 192, 73)
+        ])
+        #expect(beside.map(\.text) == ["THEM HOW TO LIVE IN THIS WORLD.", "MUTTER"])
+        // but a large word under a short line of left-aligned text, or beside the rest of its line, is part of it
+        #expect(Layout.blocks(from: [line("THE", 100, 100, 60, 30), line("MONSTER", 100, 135, 250, 55)]).count == 1)
+        #expect(Layout.blocks(from: [line("I SAID", 100, 100, 100, 30), line("NO!", 205, 90, 80, 55)]).map(\.text) == ["I SAID NO!"])
+
+        // a large word above the rest of its bubble is still part of it
+        let shout = Layout.blocks(from: [
+            line("WHAT?!", 130, 100, 80, 50),
+            line("YOU'RE KIDDING ME", 100, 155, 140)
+        ])
+        #expect(shout.map(\.text) == ["WHAT?! YOU'RE KIDDING ME"])
+        // but not a far larger sound effect centered right above a bubble
+        let above = Layout.blocks(from: [
+            line("BOOM", 100, 0, 200, 80),
+            line("SMALL TEXT", 150, 85, 100, 15)
+        ])
+        #expect(above.map(\.text) == ["BOOM", "SMALL TEXT"])
+    }
+
+    @Test("A bubble's text and an aside next to it on another background stay apart")
+    func separateBackgrounds() {
+        // a white bubble on the left of a gray page
+        let size = CGSize(width: 400, height: 300)
+        let color = { (x: Int, _: Int) -> Layout.RGB in x < 200 ? (255, 255, 255) : (210, 210, 210) }
+        let bubble = line("FOR YOU.", 40, 100, 120, 30)
+        let aside = line("I'M SURE", 130, 140, 200, 30)
+        let inside = line("TO TRANSLATE", 50, 140, 100, 30)
+        let backgrounds = [bubble, aside, inside].map { Layout.background(of: $0, imageSize: size, color: color) }
+        #expect(backgrounds[0]?.isFlat == true)
+        #expect(backgrounds[1]?.isFlat == false)
+        #expect(Layout.areOnDifferentBackgrounds(backgrounds[0], backgrounds[1]))
+        #expect(!Layout.areOnDifferentBackgrounds(backgrounds[0], backgrounds[2]))
+        #expect(!Layout.areOnDifferentBackgrounds(backgrounds[0], nil))
+
+        #expect(Layout.blocks(from: [bubble, aside]).count == 1)
+        #expect(Layout.blocks(from: [bubble, aside], backgrounds: Array(backgrounds.prefix(2))).map(\.text) == ["FOR YOU.", "I'M SURE"])
+        #expect(Layout.blocks(from: [bubble, inside], backgrounds: [backgrounds[0], backgrounds[2]]).map(\.text) == ["FOR YOU. TO TRANSLATE"])
+        // also on a light page, where the aside isn't on a flat color
+        let light = { (x: Int, y: Int) -> Layout.RGB in x < 200 ? (255, 255, 255) : (x + y).isMultiple(of: 4) ? (180, 180, 180) : (228, 228, 228) }
+        let lightBackgrounds = [bubble, aside].map { Layout.background(of: $0, imageSize: size, color: light) }
+        #expect(lightBackgrounds[1]?.isFlat == false)
+        #expect(Layout.blocks(from: [bubble, aside], backgrounds: lightBackgrounds).count == 2)
+
+        // shades of a gradient aren't different backgrounds
+        let gradient = { (_: Int, y: Int) -> Layout.RGB in
+            let value = UInt8(max(0, 255 - 4 * y / 5))
+            return (value, value, value)
+        }
+        let narration = [line("THE NEXT", 100, 100, 120, 30), line("MORNING...", 100, 140, 120, 30)]
+        let shades = narration.map { Layout.background(of: $0, imageSize: size, color: gradient) }
+        #expect(shades.allSatisfy { $0?.isFlat == true })
+        #expect(Layout.blocks(from: narration, backgrounds: shades).count == 1)
+    }
+
+    @Test("Lines in a bubble a line apart are merged, as OCR missed the line between them")
+    func mergeMissedLine() {
+        let white = { (_: Int, _: Int) -> Layout.RGB in (255, 255, 255) }
+        let size = CGSize(width: 940, height: 1200)
+        let lines = [line("B-BUT KANGJOON,", 276, 809, 324, 48), line("HUNTER.", 362, 903, 152, 41)]
+        let backgrounds = lines.map { Layout.background(of: $0, imageSize: size, color: white) }
+        #expect(Layout.blocks(from: lines).count == 2)
+        #expect(Layout.blocks(from: lines, backgrounds: backgrounds).map(\.text) == ["B-BUT KANGJOON, HUNTER."])
+
+        // but not stacked bubbles
+        let bubbles = [line("A PLACE...", 213, 635, 159, 34), line("...WHERE YOU CAN", 315, 786, 282, 41)]
+        let bubbleBackgrounds = bubbles.map { Layout.background(of: $0, imageSize: size, color: white) }
+        #expect(Layout.blocks(from: bubbles, backgrounds: bubbleBackgrounds).count == 2)
+        // nor one-line bubbles stacked closely, each a sentence of its own
+        let column = [
+            line("WAIT.", 400, 100, 100, 40), line("WAIT!", 400, 190, 100, 40),
+            line("\"WAIT!!\"", 395, 280, 110, 40), line("NO WAY", 390, 370, 120, 40)
+        ]
+        let columnBackgrounds = column.map { Layout.background(of: $0, imageSize: size, color: white) }
+        #expect(Layout.blocks(from: column, backgrounds: columnBackgrounds).count == 4)
     }
 }
