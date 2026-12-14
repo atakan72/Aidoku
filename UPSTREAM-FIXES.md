@@ -2,7 +2,7 @@
 
 Jeder Fix hat einen eigenen Branch im Fork `atakan72/Aidoku`, frisch von Upstream `main` (`d30cb17`).
 Ablauf: in der Nightly testen → hier abhaken → PR über den Compare-Link öffnen (geht auch am Handy im Browser).
-Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews überschwemmt wird.
+PRs über den Tag verteilt öffnen (siehe Takt unten).
 
 | # | Fix | Branch | Review | Getestet | PR |
 |---|-----|--------|--------|----------|----|
@@ -15,7 +15,7 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 | 7 | #1159 Heruntergeladene Kapitel: kein Weiter, falsche Sortierung | `fix-downloaded-chapters-order` | ✅ | ☐ | ☐ |
 | 8 | #411 Doppelte AniList-Einträge | `fix-reader-mark-completed-once` | ✅ | ☐ | ☐ |
 
-Alle fünf sind in der Nightly `feature/page-translation` enthalten.
+Alle acht sind in der Nightly `feature/page-translation` enthalten (ab build-105).
 
 **Reihenfolge und Takt:** 3 PRs pro Tag, über den Tag verteilt (ein paar Stunden Abstand):
 
