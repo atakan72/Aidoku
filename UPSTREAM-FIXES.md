@@ -17,9 +17,15 @@ Bitte nur einen PR nach dem anderen öffnen, damit Skitty nicht mit Reviews übe
 
 Alle fünf sind in der Nightly `feature/page-translation` enthalten.
 
-**Reihenfolge und Takt:** etwa ein PR pro Tag, sobald der vorige getestet ist: 1 → 5 → 2 → 3 → 4 → 6 → 7 → 8.
-Fix 5 passt direkt nach Fix 1 (beides Lücken-Modus), Fix 3 nach Fix 2 (gleiche Ecke im Reader).
-Nicht zwei größere PRs am selben Tag. Die Triage-Liste unten kann jederzeit an Skitty gehen.
+**Reihenfolge und Takt:** 3 PRs pro Tag, über den Tag verteilt (ein paar Stunden Abstand):
+
+| Tag | PRs |
+|---|---|
+| 1 | Fix 1 (#1162) → Fix 5 (Slider) → Fix 2 (#809) |
+| 2 | Fix 3 (Kapitelwechsel) → Fix 4 (#281) → Fix 6 (#808) |
+| 3 | Fix 7 (#1159) → Fix 8 (#411) |
+
+Fix 4, 6, 7 und 8 vor dem PR noch in der Nightly testen. Die Triage-Liste unten kann jederzeit an Skitty gehen.
 
 Bereits offen: #1172 (Übersetzung) und #1173 (Web-Login, noch ohne Kommentare). Alle Fix-Branches lassen sich konfliktfrei mit #1173 zusammenführen.
 
