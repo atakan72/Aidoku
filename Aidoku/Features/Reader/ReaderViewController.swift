@@ -28,6 +28,8 @@ class ReaderViewController: BaseObservingViewController {
 
     private var chapterList: [AidokuRunner.Chapter]
     private var chaptersToMark: [AidokuRunner.Chapter] = []
+    // chapters marked as read while the reader is open, so they aren't marked (and sent to trackers) again
+    private var markedChapterKeys: Set<String> = []
     private var chaptersToRemoveDownload: [AidokuRunner.Chapter] = [] {
         didSet {
             // ensure chapters queued for deletion are persistent, in case of app termination
@@ -69,6 +71,7 @@ class ReaderViewController: BaseObservingViewController {
     }
 
     private lazy var activityIndicator = UIActivityIndicatorView(style: .medium)
+    private var pageTranslationController: UIViewController?
     private lazy var toolbarView = ReaderToolbarView()
     private var toolbarViewWidthConstraint: NSLayoutConstraint?
 
@@ -248,6 +251,7 @@ class ReaderViewController: BaseObservingViewController {
 
         add(child: descriptionButtonController)
         view.addSubview(autoScrollButton)
+        updatePageTranslationSession()
 
         toolbarItems = [toolbarButtonItemView]
         navigationController?.isToolbarHidden = false
@@ -311,6 +315,34 @@ class ReaderViewController: BaseObservingViewController {
         updateAutoScrollButton()
     }
 
+    /// Adds the invisible view that provides the translation session while page translation is enabled,
+    /// for the language of the current chapter.
+    private func updatePageTranslationSession() {
+        guard #available(iOS 18.0, *) else { return }
+        if AppSettings.reader.translatePages.get() {
+            let translator = PageTranslator.shared
+            let previousSource = translator.source
+            let previousTarget = translator.target
+            translator.configure(
+                manga: manga.identifier,
+                language: chapter.language ?? source?.languages.first,
+                readingMode: readingMode
+            )
+            guard pageTranslationController == nil || translator.source != previousSource || translator.target != previousTarget else { return }
+            pageTranslationController?.remove()
+            let controller = UIHostingController(rootView: PageTranslationSessionView(source: translator.source, target: translator.target))
+            controller.view.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+            controller.view.backgroundColor = .clear
+            controller.view.isUserInteractionEnabled = false
+            controller.view.accessibilityElementsHidden = true
+            add(child: controller)
+            pageTranslationController = controller
+        } else {
+            pageTranslationController?.remove()
+            pageTranslationController = nil
+        }
+    }
+
     override func observe() {
         addObserver(forName: "Reader.readingMode.\(manga.identifier)") { [weak self] _ in
             guard let self else { return }
@@ -338,6 +370,12 @@ class ReaderViewController: BaseObservingViewController {
         addObserver(forName: AppSettings.reader.upscaleQuality.key, using: reloadBlock)
         addObserver(forName: "Reader.cropBorders", using: reloadBlock)
         addObserver(forName: "Reader.liveText", using: reloadBlock)
+        let pageTranslationBlock: (Notification) -> Void = { [weak self] notification in
+            self?.updatePageTranslationSession()
+            reloadBlock(notification)
+        }
+        addObserver(forName: AppSettings.reader.translatePages.key, using: pageTranslationBlock)
+        addObserver(forName: AppSettings.reader.translationLanguage.key, using: pageTranslationBlock)
         addObserver(forName: AppSettings.dictionary.overlayPadding.key, using: reloadBlock)
         addObserver(forName: AppSettings.dictionary.overlayTextScaleMultiplier.key, using: reloadBlock)
         let dictionaryReloadBlock: (Notification) -> Void = { [weak self] _ in
@@ -607,14 +645,72 @@ extension ReaderViewController {
         updateTextThemeOverride()
     }
 
-    func showLoadFailAlert() {
+    /// Shows that a chapter failed to load, with the source's web logins (e.g. to solve a captcha), after which
+    /// `retry` is called, or the current chapter is loaded again.
+    func showLoadFailAlert(retry: (() -> Void)? = nil) {
         let alert = UIAlertController(
             title: NSLocalizedString("FAILED_CHAPTER_LOAD"),
             message: NSLocalizedString("FAILED_CHAPTER_LOAD_INFO"),
             preferredStyle: .alert
         )
         alert.addAction(UIAlertAction(title: NSLocalizedString("OK"), style: .cancel))
+        // e.g. a captcha the source asks to verify in its settings, which can be done right here
+        for (setting, login) in webLoginSettings(source?.staticSettings ?? []) {
+            alert.addAction(UIAlertAction(title: setting.title, style: .default) { [weak self] _ in
+                self?.showWebLogin(setting: setting, login: login, retry: retry)
+            })
+        }
         present(alert, animated: true)
+    }
+
+    private func webLoginSettings(_ settings: [Setting]) -> [(setting: Setting, login: LoginSetting)] {
+        settings.flatMap { setting -> [(setting: Setting, login: LoginSetting)] in
+            switch setting.value {
+                case let .login(login) where login.method == .web: [(setting, login)]
+                case let .group(group): webLoginSettings(group.items)
+                case let .page(page): webLoginSettings(page.items)
+                default: []
+            }
+        }
+    }
+
+    /// Shows the web view of a source's login setting, and loads the chapter again once it's closed (or calls `retry`).
+    private func showWebLogin(setting: Setting, login: LoginSetting, retry: (() -> Void)? = nil) {
+        guard let source else { return }
+        weak var loginController: UIViewController?
+        let view = SourceWebLoginView(source: source, setting: setting, login: login, key: "\(source.id).\(setting.key)") { [weak self] in
+            // also called when the source accepts the login, which can happen more than once,
+            // so only handle it while the login is still shown (and not e.g. a new error alert)
+            guard
+                let self,
+                let loginController,
+                self.presentedViewController === loginController,
+                !loginController.isBeingDismissed
+            else { return }
+            self.dismiss(animated: true)
+            self.activityIndicator.startAnimating()
+            Task {
+                // tell the source about the login first, like logging in from its settings does,
+                // otherwise it may keep using what it had before until the app is restarted
+                if let notification = setting.notification {
+                    do {
+                        try await source.handleNotification(notification: notification)
+                    } catch {
+                        LogManager.logger.error("Error handling setting notification for \(source.key): \(error)")
+                    }
+                    NotificationCenter.default.post(name: Notification.Name(notification), object: nil)
+                }
+                if let retry {
+                    self.activityIndicator.stopAnimating()
+                    retry()
+                } else {
+                    self.loadCurrentChapter()
+                }
+            }
+        }
+        let controller = UIHostingController(rootView: view)
+        loginController = controller
+        present(controller, animated: true)
     }
 
     @objc func openReaderSettings() {
@@ -716,6 +812,8 @@ extension ReaderViewController {
                     readingMode = .rtl
                 }
         }
+
+        updatePageTranslationSession()
 
         if !(reader is ReaderTextViewController) {
             switch readingMode {
@@ -1013,6 +1111,16 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         return nil
     }
 
+    /// The next chapter with another number, by the same scanlators if there's one, to translate as a batch while reading.
+    /// Unlike the next chapter to read, never another version of the current chapter.
+    private func nextChapterToTranslate() -> AidokuRunner.Chapter? {
+        guard
+            let currentIndex = chapterList.firstIndex(of: chapter),
+            let index = chapterList[..<currentIndex].lastIndex(where: { !areDuplicates($0, chapter) })
+        else { return nil }
+        return findBestChapterMatch(from: index, step: -1)
+    }
+
     func getPreviousChapter() -> AidokuRunner.Chapter? {
         guard
             var index = chapterList.firstIndex(of: chapter)
@@ -1060,6 +1168,7 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
 
         self.chapter = chapter
         self.chaptersToMark = [chapter]
+        updatePageTranslationSession()
         configureBarToggleTapGestures()
         configureDictionaryLookupGesture()
         configureDictionaryOverlayInteractionMode()
@@ -1098,7 +1207,7 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         let isPrePaginationPlaceholder = totalPages == 1
             && self.pages.first?.isTextPage == true
             && !(reader is ReaderPagedTextViewController && (reader as? ReaderPagedTextViewController)?.hasPaginated == true)
-        if pages.upperBound >= totalPages && !isPrePaginationPlaceholder {
+        if totalPages > 0 && pages.upperBound >= totalPages && !isPrePaginationPlaceholder {
             setCompleted()
         }
     }
@@ -1138,6 +1247,12 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
         self.pages = pages
         toolbarView.totalPages = pages.count
         activityIndicator.stopAnimating()
+        if #available(iOS 18.0, *), AppSettings.reader.translatePages.get() {
+            PageTranslator.shared.translateAhead(pages, source: source, pageStore: temporaryPageStore)
+            if AppSettings.reader.translateNextChapter.get(), let next = nextChapterToTranslate() {
+                PageTranslator.shared.translateNextChapter(next, manga: manga, source: source)
+            }
+        }
         if pages.isEmpty {
             // no pages, show error
             showLoadFailAlert()
@@ -1179,16 +1294,29 @@ extension ReaderViewController: @MainActor ReaderHoldingDelegate {
     func setCompleted() {
         guard !AppSettings.general.incognitoMode.get() else { return }
 
-        Task { [chaptersToMark] in
+        // the last page can be reported twice at once (e.g. by the webtoon and text readers when scrolling stops),
+        // which would send the chapter to trackers twice before either is saved
+        let chapters = chaptersToMark.filter { !markedChapterKeys.contains($0.key) }
+        guard !chapters.isEmpty else { return }
+        markedChapterKeys.formUnion(chapters.map(\.key))
+
+        Task {
             await HistoryManager.shared.addHistory(
                 mangaId: manga.identifier,
-                chapters: chaptersToMark
+                chapters: chapters
             )
         }
 
-        if AppSettings.downloads.deleteDownloadAfterReading.get() {
+        if AppSettings.downloads.deleteDownloadAfterReading.get() && chapters.contains(where: { $0.key == chapter.key }) {
             chaptersToRemoveDownload.append(chapter)
         }
+    }
+
+    func nextChapterFailedToLoad(retry: @escaping () -> Void) -> Bool {
+        // not over another alert or the login
+        guard presentedViewController == nil else { return false }
+        showLoadFailAlert(retry: retry)
+        return true
     }
 
     private func configureBarToggleTapGestures() {

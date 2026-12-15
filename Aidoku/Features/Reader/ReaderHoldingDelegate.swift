@@ -23,4 +23,7 @@ protocol ReaderHoldingDelegate: AnyObject {
     func displayPage(_ page: Int) // show page on toolbar but don't set it as current page
     func setSliderOffset(_ offset: CGFloat)
     func setCompleted()
+    /// The next chapter couldn't be loaded at the end of the current one, e.g. as the source asks to solve a captcha.
+    /// Returns whether that was shown.
+    func nextChapterFailedToLoad(retry: @escaping () -> Void) -> Bool
 }

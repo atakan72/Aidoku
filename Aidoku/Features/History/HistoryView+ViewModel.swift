@@ -54,7 +54,11 @@ extension HistoryView.ViewModel {
                 // reset all cached history entries
                 guard let self else { return }
                 Task { @MainActor in
-                    _ = await self.loadTask?.value
+                    // wait until no load is running, as another one may start in the meantime
+                    while let loadTask = self.loadTask {
+                        _ = await loadTask.value
+                        if self.loadTask == loadTask { break }
+                    }
                     self.historyReloadGeneration += 1
                     self.loadTask = nil
                     self.filteredHistory = [:]
@@ -75,21 +79,7 @@ extension HistoryView.ViewModel {
                     return
                 }
                 Task { @MainActor in
-                    var refreshingDays = Set<Int>()
-                    if chapters.count == 1, let chapterId = chapters.first {
-                        // check if there's existing history to remove first
-                        if
-                            self.chapterCache[chapterId] != nil
-                                || self.missingMangaQueue[chapterId.mangaIdentifier] != nil,
-                            let day = self.removeStoredHistory(
-                                chapterId: chapterId,
-                                updateFilteredHistory: false
-                            )
-                        {
-                            refreshingDays.insert(day)
-                        }
-                    }
-                    await self.fetchNew(count: chapters.count, refreshingDays: refreshingDays)
+                    await self.fetchHistory(chapterIds: chapters)
                 }
             }
             .store(in: &cancellables)
@@ -120,20 +110,7 @@ extension HistoryView.ViewModel {
                     return
                 }
                 Task { @MainActor in
-                    var refreshingDays = Set<Int>()
-                    // a history entry might exist already, so remove it
-                    if
-                        self.chapterCache[item.chapterId] != nil
-                            || self.missingMangaQueue[item.chapterId.mangaIdentifier] != nil,
-                        let day = self.removeStoredHistory(
-                            chapterId: item.chapterId,
-                            updateFilteredHistory: false
-                        )
-                    {
-                        refreshingDays.insert(day)
-                    }
-                    // add new chapter history to the top
-                    await self.fetchNew(count: 1, refreshingDays: refreshingDays)
+                    await self.fetchHistory(chapterIds: [item.chapterId])
                 }
             }
             .store(in: &cancellables)
@@ -142,34 +119,52 @@ extension HistoryView.ViewModel {
 
 // MARK: Loading
 extension HistoryView.ViewModel {
-    // fetch a specified number of new history entries (that will be appended to the top)
-    func fetchNew(count: Int, refreshingDays: Set<Int> = []) async {
-        if let loadTask {
+    // fetch the history of the given chapters, replacing their existing entries
+    // (it isn't always the newest, e.g. when it's synced from a tracker or the chapter was already read)
+    func fetchHistory(chapterIds: [ChapterIdentifier]) async {
+        // wait until no other load is running, as another fetch may start in the meantime
+        while let loadTask {
             _ = await loadTask.value
+            if self.loadTask == loadTask { break }
         }
 
-        loadTask = Task.detached {
-            // offset needs to be the number of items before today, in case of entries in the future
-            let now = Date()
-            let offset = await self.historyData.reduce(into: 0) { offset, section in
-                switch section.key {
-                    case ..<0: // future
-                        offset += section.value.count
-                    case 0: // today
-                        offset += section.value.prefix(while: { $0.date >= now }).count
-                    default: // past
-                        break
+        let chapterIds = Set(chapterIds)
+        let task: Task<Bool, Never> = Task {
+            let historyObj = await CoreDataManager.shared.container.performBackgroundTask { @Sendable context in
+                chapterIds.compactMap { chapterId in
+                    CoreDataManager.shared.getHistory(chapterId: chapterId, context: context).map { HistoryInfo($0) }
                 }
             }
-            let newObjectCount = await self.processHistoryObjects(
-                limit: count,
-                offset: offset,
-                refreshingDays: refreshingDays
-            )
-            await self.increaseOffset(by: newObjectCount)
+
+            var refreshingDays = Set<Int>()
+            refreshingDays.formUnion(removeStoredHistory { chapterIds.contains($0.chapterId) })
+
+            guard loadingState != .complete else {
+                await processHistory(historyObj, refreshingDays: refreshingDays)
+                increaseOffset(by: historyObj.count)
+                return false
+            }
+
+            // history older than the loaded entries is added when loading more
+            guard let oldestDate = historyData.values.joined().map(\.date).min() else {
+                await processHistory([], refreshingDays: refreshingDays)
+                return false
+            }
+            var newHistory = historyObj.filter { ($0.dateRead ?? .distantPast) >= oldestDate }
+            if newHistory.contains(where: { ($0.dateRead ?? .distantPast) == oldestDate }) {
+                // entries read at the same time as the oldest one may come before it, so they're all loaded again with the next page
+                refreshingDays.formUnion(removeStoredHistory { $0.date == oldestDate })
+                newHistory.removeAll { ($0.dateRead ?? .distantPast) == oldestDate }
+            }
+            await processHistory(newHistory, refreshingDays: refreshingDays)
+            increaseOffset(by: newHistory.count)
             return false
         }
-        _ = await loadTask?.value
+        loadTask = task
+        _ = await task.value
+        if loadTask == task {
+            loadTask = nil
+        }
     }
 
     // load more history entries (called when scrolling to the bottom)
@@ -179,18 +174,26 @@ extension HistoryView.ViewModel {
         let generation = historyReloadGeneration
         loadingState = .loading
 
-        if loadTask == nil {
-            loadTask = Task.detached { [offset] in
-                let newObjectCount = await self.processHistoryObjects(limit: self.batchSize, offset: offset)
-                await self.increaseOffset(by: newObjectCount)
-                return newObjectCount < self.batchSize // if less than the limit, we reached the end
-            }
+        // wait for a history fetch to finish, since it changes the offset
+        while let loadTask {
+            _ = await loadTask.value
+            if self.loadTask == loadTask { break }
         }
-        guard let loadTask else { return }
-        let completed = await loadTask.value
+        guard generation == historyReloadGeneration else { return }
+
+        let task: Task<Bool, Never> = Task.detached { [offset] in
+            let newObjectCount = await self.processHistoryObjects(limit: self.batchSize, offset: offset)
+            await self.increaseOffset(by: newObjectCount)
+            return newObjectCount < self.batchSize // if less than the limit, we reached the end
+        }
+        loadTask = task
+        let completed = await task.value
         // A refresh may have reset pagination while this task was suspended.
         guard generation == historyReloadGeneration else { return }
-        self.loadTask = nil
+        // a history fetch may have started in the meantime
+        if loadTask == task {
+            loadTask = nil
+        }
 
         loadingState = completed ? .complete : .idle
     }
@@ -267,6 +270,20 @@ extension HistoryView.ViewModel {
             }
         }
         return nil
+    }
+
+    // remove the cached history entries matching a condition without updating the filtered history, returning the modified days
+    private func removeStoredHistory(where shouldRemove: (HistoryEntry) -> Bool) -> Set<Int> {
+        var modifiedDays = Set<Int>()
+        for (day, entries) in historyData {
+            let remaining = entries.filter { !shouldRemove($0) }
+            if remaining.count < entries.count {
+                historyData[day] = remaining
+                offset -= entries.count - remaining.count
+                modifiedDays.insert(day)
+            }
+        }
+        return modifiedDays
     }
 
     // remove all cached history entries for a manga
@@ -372,28 +389,29 @@ extension HistoryView.ViewModel {
         let progress: Int16
         let total: Int16
         let completed: Bool
+
+        init(_ object: HistoryObject) {
+            chapterId = .init(sourceKey: object.sourceId, mangaKey: object.mangaId, chapterKey: object.chapterId)
+            dateRead = object.dateRead
+            progress = object.progress
+            total = object.total
+            completed = object.completed
+        }
     }
 
     // fetch history objects from core data and process them into history entries
     // returns the number of history objects found (if less than limit then the end was reached)
-    private nonisolated func processHistoryObjects(
-        limit: Int,
-        offset: Int,
-        refreshingDays: Set<Int> = []
-    ) async -> Int {
+    private nonisolated func processHistoryObjects(limit: Int, offset: Int) async -> Int {
         let historyObj = await CoreDataManager.shared.container.performBackgroundTask { @Sendable context in
             CoreDataManager.shared.getRecentHistory(limit: limit, offset: offset, context: context)
-                .map {
-                    HistoryInfo(
-                        chapterId: .init(sourceKey: $0.sourceId, mangaKey: $0.mangaId, chapterKey: $0.chapterId),
-                        dateRead: $0.dateRead,
-                        progress: $0.progress,
-                        total: $0.total,
-                        completed: $0.completed
-                    )
-                }
+                .map { HistoryInfo($0) }
         }
+        await processHistory(historyObj)
+        return historyObj.count
+    }
 
+    // process history objects into history entries
+    private nonisolated func processHistory(_ historyObj: [HistoryInfo], refreshingDays: Set<Int> = []) async {
         var modifiedDays = refreshingDays
 
         var newHistoryData = await historyData
@@ -483,8 +501,6 @@ extension HistoryView.ViewModel {
 
         await setHistoryData(newHistoryData)
         await setFilteredHistory(newFilteredHistory)
-
-        return historyObj.count
     }
 
     // filter a day's worth of history entries based on the search query
