@@ -7,13 +7,14 @@ PRs über den Tag verteilt öffnen (siehe Takt unten).
 | # | Fix | Branch | Review | Getestet | PR |
 |---|-----|--------|--------|----------|----|
 | 1 | #1162 Lücken-Modus springt auf Seite 1 | `fix-webtoon-gap-page` | ✅ | ✅ | #1174 |
-| 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ✅ | ☐ |
+| 2 | #809 Absturz, wenn ein Kapitel nicht lädt | `fix-reader-failed-chapter-crash` | ✅ | ✅ | #1178 |
 | 3 | Falsche Seiten nach Kapitelwechsel + Einstellung | `fix-reader-preload-chapter` | ✅ (2. Runde) | ✅ | #1176 |
 | 4 | #281 Unscharfe Cover nach Spaltenänderung | `fix-cover-resolution-row-count` | ✅ | ✅ | #1177 |
 | 5 | Schieberegler im Lücken-Modus landet daneben | `fix-webtoon-gap-slider` | ✅ | ✅ | #1175 |
 | 6 | #808 Verlauf mit älterem Datum landet unter „Heute“ | `fix-history-added-dates` | ✅ (4 Runden) | ✅ | ☐ |
-| 7 | #1159 Heruntergeladene Kapitel: kein Weiter, falsche Sortierung | `fix-downloaded-chapters-order` | ✅ | – (nicht testbar) | ☐ |
-| 8 | #411 Doppelte AniList-Einträge | `fix-reader-mark-completed-once` | ✅ | – (nicht testbar) | ☐ |
+| 7 | #1159 Heruntergeladene Kapitel: kein Weiter, falsche Sortierung | `fix-downloaded-chapters-order` | ✅ | – (nicht testbar) | #1179 |
+| 8 | #411 Doppelte AniList-Einträge | `fix-reader-mark-completed-once` | ✅ | – (nicht testbar) | #1180 |
+| 9 | Nächstes Kapitel lädt nach fehlgeschlagenem Vorladen (Captcha) nie | `fix-reader-retry-failed-preload` | ✅ (2 Runden) | ✅ | #1181 |
 
 Alle acht sind in der Nightly `feature/page-translation` enthalten (ab build-105).
 
