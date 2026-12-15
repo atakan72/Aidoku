@@ -359,7 +359,8 @@ enum PageTranslationLayout {
         instructions += extras ? """
 
             Answer only with the translations, one line per number in the format "1: original => translation": \
-            the text of the number as it is on the page, with OCR mistakes fixed, then " => " and its translation. \
+            the text of the number as it is on the page, with OCR mistakes fixed, then " => " and its translation, \
+            with one arrow per line, also for a bubble of several sentences. \
             Only the numbered texts get a line: never add one for text in the image without a number \
             (e.g. a sound effect OCR missed), and never skip a number. \
             OCR sometimes splits the lines of one bubble into several numbers. If you translate such a number \
@@ -475,10 +476,11 @@ enum PageTranslationLayout {
             let candidates = [0, -1, 1, -2, 2, -3, 3].map { number + $0 }.filter { texts.indices.contains($0) && results[$0] == nil }
             let index = candidates.first { isSameText(original, texts[$0], allowsPart: false) }
                 ?? candidates.first { isSameText(original, texts[$0]) }
+            let translation = withoutRepeatedOriginals(unquoted(line[arrow.upperBound...]), of: texts[index ?? number], original: original)
             if let index {
-                results[index] = unquoted(line[arrow.upperBound...])
+                results[index] = translation
             } else {
-                unmatched.append((number, unquoted(line[arrow.upperBound...])))
+                unmatched.append((number, translation))
             }
         }
         for line in unmatched where results[line.number] == nil {
@@ -929,6 +931,49 @@ extension PageTranslationLayout {
         var isFlat: Bool { flatness >= 0.75 }
     }
 
+    /// A translation without the originals the model repeated in it, writing "original => translation" for each sentence
+    /// of a bubble in one line, e.g. "Und? I ONLY PLAYED => Ich hab nur gespielt" (each part but the last ends with an original).
+    /// `original` is the one before the first arrow.
+    static func withoutRepeatedOriginals(_ translation: String, of text: String, original: String = "") -> String {
+        let parts = translation.components(separatedBy: "=>")
+        guard parts.count > 1 else { return translation }
+        var previousOriginal = original
+        var kept: [String] = []
+        for (index, part) in parts.enumerated() {
+            // an original starts after a sentence of the translation, at one that isn't in the previous original
+            // (a name translated as itself, e.g. "Nein. Kaito! WHERE ARE YOU?" after "NO. KAITO!")
+            let starts = part.indices.filter { position in
+                position > part.startIndex && part[position].isWhitespace && ".!?…".contains(part[part.index(before: position)])
+            }
+            let start = index < parts.count - 1 ? starts.indices.first { position in
+                let sentence = part[starts[position]..<(position + 1 < starts.count ? starts[position + 1] : part.endIndex)]
+                return !isPart(sentence, of: previousOriginal) && isPart(part[starts[position]...], of: text)
+            }.map { starts[$0] } : nil
+            if let start {
+                previousOriginal = String(part[start...])
+            }
+            kept.append(part[..<(start ?? part.endIndex)].trimmingCharacters(in: .whitespaces))
+        }
+        return kept.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Whether a text is in another one apart from case, punctuation and a few OCR mistakes.
+    static func isPart(_ text: Substring, of other: String) -> Bool {
+        let pattern = Array(text.lowercased().filter { $0.isLetter || $0.isNumber })
+        let target = Array(other.lowercased().filter { $0.isLetter || $0.isNumber })
+        guard pattern.count >= 4 else { return false }
+        // edit distance to the closest part of the other text, row by row
+        var previous = [Int](repeating: 0, count: target.count + 1)
+        for (row, character) in pattern.enumerated() {
+            var current = [row + 1]
+            for (column, otherCharacter) in target.enumerated() {
+                current.append(min(previous[column + 1] + 1, current[column] + 1, previous[column] + (character == otherCharacter ? 0 : 1)))
+            }
+            previous = current
+        }
+        return (previous.min() ?? pattern.count) * 5 <= pattern.count
+    }
+
     /// The background of a line, from a ring just outside its rect in the image, or nil if too little of it is in the image.
     static func background(of line: Line, imageSize: CGSize, color: (Int, Int) -> RGB) -> LineBackground? {
         let padding = max(2, 0.3 * line.rect.height)
@@ -957,11 +1002,11 @@ extension PageTranslationLayout {
     /// Whether two lines are on clearly different backgrounds, one of them flat, like a bubble and the page around it
     /// (not just shades of a gradient: both flat, they must differ more than when only one is, around an aside on artwork,
     /// and far more if one is mostly above the other, like lines in a bubble shaded from top to bottom).
-    /// Lettering at the corner of a line on a flat background is apart from it on a background of mixed colors, whatever its color.
+    /// Lettering at the corner of a line on a flat background is apart from it on a background that isn't flat, whatever its color.
     static func areOnDifferentBackgrounds(_ first: LineBackground?, _ second: LineBackground?, rects: (CGRect, CGRect)? = nil) -> Bool {
         guard let first, let second, first.isFlat || second.isFlat else { return false }
         // e.g. an aside over artwork or across the bubble's edge, even if as light
-        if let rects, !isAligned(rects.0, rects.1), min(first.flatness, second.flatness) < 0.6 {
+        if let rects, !isAligned(rects.0, rects.1), !(first.isFlat && second.isFlat) {
             return true
         }
         let inColumn = rects.map { isInColumn($0.0, $0.1) } ?? false

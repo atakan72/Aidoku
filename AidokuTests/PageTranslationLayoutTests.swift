@@ -669,6 +669,17 @@ extension PageTranslationLayoutTests {
         #expect(Layout.parseAlignedLines("1: HOW LONG MUST I => Wie lange noch?\n2: I'M SO SICK OF IT. => Ich hab's satt.", texts: [
             "HOVV IONG MUSI", "I'M SO SICK OF IT."
         ]) == ["Wie lange noch?", "Ich hab's satt."])
+        // originals the model repeated for each sentence of a bubble are left out, as on a page
+        #expect(Layout.parseAlignedLines(
+            "1: SO, DID THE MOVE GO WELL? => Und, lief der Umzug gut? I only played around, is it okay...? => Ich hab nur rumgespielt, okay...?",
+            texts: ["SO, DID THE MOVE GO WELL? I only Played arouna, is it okay..?"]
+        ) == ["Und, lief der Umzug gut? Ich hab nur rumgespielt, okay...?"])
+        #expect(Layout.withoutRepeatedOriginals("Ja. Nein!", of: "YES. NO!") == "Ja. Nein!")
+        #expect(Layout.withoutRepeatedOriginals("Kaito! WHERE ARE YOU? => Wo bist du?", of: "KAITO! WHERE ARE YOU?") == "Kaito! Wo bist du?")
+        #expect(Layout.withoutRepeatedOriginals(
+            "Nein. Kaito! WHERE ARE YOU? => Wo bist du?", of: "NO. KAITO! WHERE ARE YOU?", original: "NO. KAITO!"
+        ) == "Nein. Kaito! Wo bist du?")
+        #expect(Layout.withoutRepeatedOriginals("Weg! RUN NOW => Lauf!", of: "GO AWAY! RUN NOW!") == "Weg! Lauf!")
         #expect(Layout.isSameText("SHOULDN'T SAY THAT", "SHOULDNT SAY THAT"))
         #expect(!Layout.isSameText("WHAM", "SQUELCH"))
     }
@@ -1210,6 +1221,19 @@ extension PageTranslationLayoutTests {
             Layout.LineBackground(color: (245, 245, 245), flatness: 0.53)
         ]
         #expect(Layout.blocks(from: edge, backgrounds: edgeBackgrounds).count == 2)
+        // also if a bit more of its background is light, as measured on a page
+        let edgeAside = [
+            line("SO, DID", 141, 633, 147, 45), line("THE MOVE GO", 85, 675, 261, 37), line("WELL?", 159, 719, 114, 36),
+            line("I only Played", 259, 772, 186, 39), line("arouna, is it", 271, 810, 170, 34), line("okay..?", 301, 840, 106, 45)
+        ]
+        let edgeAsideBackgrounds = [
+            Layout.LineBackground(color: (255, 255, 255), flatness: 0.8), Layout.LineBackground(color: (255, 255, 255), flatness: 0.85),
+            Layout.LineBackground(color: (255, 255, 255), flatness: 0.98), Layout.LineBackground(color: (252, 250, 248), flatness: 0.68),
+            Layout.LineBackground(color: (209, 134, 127), flatness: 0.21), Layout.LineBackground(color: (208, 125, 121), flatness: 0.56)
+        ]
+        #expect(Layout.blocks(from: edgeAside, backgrounds: edgeAsideBackgrounds).map(\.text) == [
+            "SO, DID THE MOVE GO WELL?", "I only Played arouna, is it okay..?"
+        ])
         // but a narration box right under a bubble is apart from it
         let box = [line("I'LL GO.", 300, 100, 200, 35), line("MEANWHILE...", 290, 160, 230, 35)]
         let boxBackgrounds = [Layout.LineBackground(color: (255, 255, 255), flatness: 1), Layout.LineBackground(color: (20, 20, 20), flatness: 1)]
