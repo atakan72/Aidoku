@@ -349,11 +349,17 @@ extension PageTranslator {
             }
         }
         let borderBackground = samples.filter(isBackground).count
+        // the median is a color of the page, not a mix of a bubble and the artwork around an aside lettered across its edge,
+        // which few samples are close to, and fewer still very close (e.g. 3% within 10 and 1% within 5 of it on a page,
+        // but 16% and 9% on a halftone bubble)
+        let nearMedian = samples.filter { PageTranslationLayout.isSimilar($0, background, tolerance: PageTranslationLayout.colorTolerance / 4) }
+        let atMedian = nearMedian.filter { PageTranslationLayout.isSimilar($0, background, tolerance: PageTranslationLayout.colorTolerance / 8) }
+        let isOnPage = nearMedian.count * 10 >= samples.count && atMedian.count * 10 >= nearMedian.count * 4
         return AreaBackground(
             color: background,
             isPlain: !isShaded && (borderBackground * 10 >= samples.count * 7
                 || (borderBackground * 2 >= samples.count && textBackground * 10 >= textSamples * 4)),
-            mayBeInBubble: !isShaded && textBackground * 10 >= textSamples * 4,
+            mayBeInBubble: !isShaded && isOnPage && textBackground * 10 >= textSamples * 4,
             isTexture: samples.filter {
                 PageTranslationLayout.isSimilar($0, background, tolerance: 2 * PageTranslationLayout.colorTolerance)
             }.count * 10 >= samples.count * 9
